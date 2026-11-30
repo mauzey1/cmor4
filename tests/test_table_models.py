@@ -17,6 +17,7 @@ from cmor._coordinate_tables import (
 )
 
 from cmor._variable_tables import VariableTableDocument
+from table_helpers import cmip7_project
 
 
 def test_coordinate_document_normalizes_runtime_values_and_dimensions() -> None:
@@ -101,6 +102,31 @@ def test_variable_document_attaches_source_provenance(tmp_path) -> None:
 def test_runtime_components_reject_unknown_constructor_fields(model, values) -> None:
     with pytest.raises(ValidationError, match="unexpected_field"):
         model.model_validate({**values, "unexpected_field": 1})
+
+
+@pytest.mark.parametrize(
+    "model, values", ((Axis, {"name": "x"}), (Variable, {"name": "tas"}))
+)
+@pytest.mark.parametrize(
+    "given, expected", (("up", "up"), ("Up", "up"), ("DOWN", "down"), (None, None))
+)
+def test_positive_accepts_any_case(model, values, given, expected) -> None:
+    assert model(**values, positive=given).positive == expected
+
+
+@pytest.mark.parametrize(
+    "model, values", ((Axis, {"name": "x"}), (Variable, {"name": "tas"}))
+)
+@pytest.mark.parametrize("given", ("sideways", ""))
+def test_positive_rejects_other_values(model, values, given) -> None:
+    with pytest.raises(ValidationError, match="positive"):
+        model(**values, positive=given)
+
+
+def test_project_axis_positive_accepts_any_case() -> None:
+    project = cmip7_project("tables/CMIP7_atmos.json")
+
+    assert project.axis("plev19", positive="Down").positive == "down"
 
 
 def test_canonical_encoding_names_produce_netcdf_output() -> None:
