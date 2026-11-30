@@ -203,12 +203,13 @@ def apply_dataset_encoding(  # noqa: C901 (see ruff.toml)
     # Fallback to variable metadata for chunksizes if not in encoding
     chunksizes = user_provided_chunks or variable.chunksizes
 
-    # For CMIP7 datasets, validate user-provided chunksizes meet the
-    # ≥4 MiB requirement. Allow all other encoding parameters to pass through.
-    if user_provided_chunks and is_cmip7_dataset(dataset):
+    # For CMIP7 datasets, validate the chunk sizes used, from either source,
+    # against the ≥4 MiB requirement. Allow all other encoding parameters to
+    # pass through.
+    if chunksizes and is_cmip7_dataset(dataset):
         data_array = ds[var_name]
         validate_cmip7_chunksizes(
-            user_provided_chunks,
+            chunksizes,
             var_name,
             data_array.dims,
             data_array.shape,

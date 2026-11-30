@@ -423,6 +423,44 @@ class TestCMIP7ChunkingValidation(unittest.TestCase):
         ds = open_created_dataset(dataset, variable, axes, data, encoding=encoding)
         self.assertEqual(ds["bldep"].encoding["chunksizes"], (100, 120, 180))
 
+    def test_compliant_variable_chunksizes_accepted(self):
+        """Variable.chunksizes of at least 4 MiB pass the CMIP7 check (C4)."""
+
+        dataset = self.project.dataset_info({
+            **_BASE_CMIP7_DATASET,
+            "outpath": self.tmp,
+        })
+        # 100*120*180*4 = 8,640,000 bytes (8.24 MiB)
+        variable = self.project.variable(
+            "bldep_tavg-u-hxy-u",
+            missing_value=np.float32(1.0e20),
+            chunksizes=(100, 120, 180),
+        )
+        lat_vals = np.linspace(-90, 90, 120)
+        lon_vals = np.linspace(0, 359, 180)
+        axes = [
+            self.project.axis(
+                "time",
+                calendar="360_day",
+                frequency="mon",
+                values=np.array([15.0 + 30 * i for i in range(100)]),
+                bounds=np.array([[30 * i, 30 * (i + 1)] for i in range(100)]),
+                units="days since 2000-01-01",
+            ),
+            self.project.axis(
+                "latitude", values=lat_vals, bounds=_create_bounds(lat_vals, "latitude")
+            ),
+            self.project.axis(
+                "longitude",
+                values=lon_vals,
+                bounds=_create_bounds(lon_vals, "longitude"),
+            ),
+        ]
+        data = np.full((100, 120, 180), 280.0, dtype=np.float32)
+
+        ds = open_created_dataset(dataset, variable, axes, data)
+        self.assertEqual(ds["bldep"].encoding["chunksizes"], (100, 120, 180))
+
     def test_data_variable_chunks_along_time_accepted(self):
         """Data chunks may split time when each chunk is large enough."""
 
