@@ -52,8 +52,9 @@ class Grid(MetadataModel):
     - **Index axes and 2-D coordinates**, for curvilinear grids. Pass the
       grid's index axes in ``axes``, and the 2-D ``latitude`` and
       ``longitude`` arrays (and optionally their cell vertices).
-    - **A grid mapping**, for map projections. Pass the mapping ``name``
-      and its ``params``. CMOR writes a CF grid-mapping variable.
+    - **A grid mapping**, for map projections. Pass the CF
+      ``grid_mapping_name`` and its ``params``. CMOR writes a CF
+      grid-mapping variable.
 
     If you give no ``axes``, list the grid's dimension names in
     ``dimensions`` instead.
@@ -69,8 +70,9 @@ class Grid(MetadataModel):
         Names of the grid's horizontal dimensions. Only needed when
         ``axes`` is not given.
     name:
-        Grid-mapping entry in the grid table, such as
-        ``"lambert_conformal_conic"``.
+        Optional grid-mapping entry in the grid table, such as
+        ``"sample_user_mapping"``. To choose a projection, use
+        ``grid_mapping_name`` instead.
     mapping_var:
         Name of the grid-mapping variable in the output file. Defaults to
         ``"crs"``.

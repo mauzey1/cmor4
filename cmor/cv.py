@@ -157,6 +157,10 @@ class ControlledVocabulary:
         ------
         ControlledVocabularyError
             If the file is not a valid CV.
+        FileNotFoundError
+            If the file does not exist.
+        json.JSONDecodeError
+            If the file is not valid JSON.
         """
 
         cv_path = Path(path)
@@ -179,7 +183,8 @@ class ControlledVocabulary:
         Parameters
         ----------
         dataset:
-            Dataset metadata.
+            Dataset metadata, as a :class:`~cmor.DatasetInfo`. A plain dict
+            is not accepted.
 
         Returns
         -------
@@ -307,7 +312,8 @@ class ControlledVocabulary:
         Parameters
         ----------
         dataset:
-            Dataset metadata.
+            Dataset metadata, as a :class:`~cmor.DatasetInfo`. A plain dict
+            is not accepted.
         check_required:
             If ``False``, skip the check that every required attribute is
             present. All other checks still run.

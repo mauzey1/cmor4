@@ -51,6 +51,7 @@ class DatasetWriter:
     existing : {"error", "replace", "append"}, default "error"
         What to do if the output file already exists: raise an error,
         overwrite it, or add the new time steps to the end of it.
+        ``"append"`` needs an existing file.
     encoding : Mapping[str, Any], optional
         NetCDF encoding options, as in :func:`cmorize`.
     attrs : Mapping[str, Any], optional
@@ -63,6 +64,12 @@ class DatasetWriter:
 
     Attributes
     ----------
+    path : Path or None
+        Output file path, or ``None`` if CMOR builds it from the output path
+        templates. To write another file after
+        ``close(preserve_definition=True)``, set it to a new
+        :class:`~pathlib.Path`. A plain string is not converted and makes
+        :meth:`close` fail.
     staging_root : Path
         Temporary directory that holds the staged data.
     staging_path : Path
@@ -250,7 +257,8 @@ class DatasetWriter:
         Returns
         -------
         pathlib.Path
-            Absolute path to the written file.
+            Path to the written file, as given in ``path`` or built from
+            the output path templates. It is relative if that path is.
 
         Raises
         ------
@@ -259,6 +267,8 @@ class DatasetWriter:
             were given in some writes but not others.
         FileExistsError
             If the file exists and ``existing="error"``.
+        FileNotFoundError
+            If ``existing="append"`` and the file does not exist.
         AxisValidationError
             If the complete time axis is invalid.
         """

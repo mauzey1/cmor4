@@ -3,6 +3,10 @@ DatasetInfo
 
 .. currentmodule:: cmor
 
-.. autoclass:: DatasetInfo
+.. autoclass:: DatasetInfo(**attributes)
    :show-inheritance:
-   :exclude-members: project, user_info, from_prepared, model_config
+   :no-members:
+
+   .. automethod:: to_dict
+
+   .. automethod:: variant_label

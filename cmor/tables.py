@@ -466,7 +466,10 @@ class ProjectTables:
         Raises
         ------
         TableValidationError
-            If an axis is not an index axis in the grid table.
+            If an axis is not an index axis in the grid table, the
+            ``grid_mapping_name`` is not a CF grid mapping name or does not
+            match the grid table, or ``params`` contains a parameter that the
+            projection does not allow.
 
         See Also
         --------
@@ -530,8 +533,11 @@ class ProjectTables:
         ------
         TableValidationError
             If a value conflicts with the table.
-        VariableValidationError
-            If the values fail the table's range checks.
+
+        Notes
+        -----
+        The values are not checked against the table's range limits here.
+        That check runs when the file is written.
 
         See Also
         --------
