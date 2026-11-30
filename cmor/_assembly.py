@@ -691,6 +691,47 @@ def add_zfactor(
     return out_name
 
 
+_FORMULA_TERM_RE = re.compile(r"(\w+):\s*(\S+)")
+
+
+def bounds_formula_terms(
+    ds: xr.Dataset, axis: Axis, formula_terms: str, coord_name: str
+) -> str:
+    """Return the ``formula_terms`` for the bounds of a hybrid coordinate.
+
+    The axis's ``z_bounds_factors`` (filled from the coordinate table) is used
+    as given. Each variable it names that the coordinate's own terms don't
+    name, such as ``a_bnds``, must exist. Without it, each term that names a
+    variable with bounds in *ds* points to those bounds.
+    """
+
+    if axis.z_bounds_factors:
+        terms = str(axis.z_bounds_factors)
+        coordinate_names = {name for _, name in _FORMULA_TERM_RE.findall(formula_terms)}
+        missing = [
+            name
+            for _, name in _FORMULA_TERM_RE.findall(terms)
+            if name not in coordinate_names and name not in ds.variables
+        ]
+        if missing:
+            raise ValueError(
+                f"Bounds formula_terms {terms!r} of axis {axis.name!r} name "
+                f"variables that are not in the dataset: "
+                f"{', '.join(repr(name) for name in missing)}. Give bounds "
+                "for the matching z-factors."
+            )
+        return terms
+
+    def bounds_term(match: re.Match[str]) -> str:
+        name = match.group(2)
+        bounds = ds[name].attrs.get("bounds") if name in ds.variables else None
+        if bounds is not None and str(bounds) in ds.variables:
+            name = str(bounds)
+        return f"{match.group(1)}: {name}"
+
+    return _FORMULA_TERM_RE.sub(bounds_term, formula_terms)
+
+
 def set_formula_terms(
     ds: xr.Dataset,
     axes: Sequence[Axis],
@@ -715,13 +756,9 @@ def set_formula_terms(
                 ds[coord_name].attrs.get("bounds") if coord_name in ds.coords else None
             )
             if bounds_name and bounds_name in ds:
-                bnds_formula_terms = formula_terms
-                for factor in ("a", "b"):
-                    bnds_name = f"{factor}_bnds"
-                    if bnds_name in ds:
-                        bnds_formula_terms = bnds_formula_terms.replace(
-                            f"{factor}: {factor}", f"{factor}: {bnds_name}"
-                        )
+                bnds_formula_terms = bounds_formula_terms(
+                    ds, axis, formula_terms, coord_name
+                )
                 bnds_attrs = {}
                 for key in ("formula", "standard_name", "units"):
                     if key in ds[coord_name].attrs:

@@ -87,6 +87,13 @@ The formula for this coordinate needs four terms. The ``a`` and ``b``
 coefficients and the reference pressure ``p0`` are constant. The surface
 pressure ``ps`` changes with time and location.
 
+CMOR writes the coordinate's ``formula_terms`` from the table's
+``z_factors``, and the bounds' ``formula_terms`` from its
+``z_bounds_factors``. For this coordinate the bounds use
+``p0: p0 a: a_bnds b: b_bnds ps: ps``, so ``a`` and ``b`` need bounds,
+as below. If a variable named there is missing, for example because ``a``
+has no bounds, writing the file raises a ``ValueError``.
+
 .. code-block:: python
 
    import cmor
