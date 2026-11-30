@@ -79,24 +79,28 @@ def test_append_for_variable_with_scalar_coordinate(project, tmp_path):
         assert "height" in output.coords
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="missing_value is written as float64 on a float32 variable",
+@pytest.mark.parametrize(
+    ("encoding", "dtype"),
+    [(None, np.float32), ({"tas": {"dtype": "f8"}}, np.float64)],
 )
-def test_missing_value_has_variable_type(project, tmp_path):
+def test_missing_value_has_variable_type(project, tmp_path, encoding, dtype):
     info = project.dataset_info(dataset_info(tmp_path))
     variable = _tas(project, missing_value=np.float32(1.0e20))
 
     path = cmor.cmorize(
-        info, variable, _one_month(project), _data(), path=tmp_path / "tas.nc"
+        info,
+        variable,
+        _one_month(project),
+        _data(),
+        path=tmp_path / "tas.nc",
+        encoding=encoding,
     )
 
     with Dataset(path) as output:
         tas = output.variables["tas"]
-        assert tas.dtype == np.float32
-        assert np.asarray(tas.getncattr("_FillValue")).dtype == np.float32
-        assert np.asarray(tas.getncattr("missing_value")).dtype == np.float32
+        assert tas.dtype == dtype
+        assert np.asarray(tas.getncattr("_FillValue")).dtype == dtype
+        assert np.asarray(tas.getncattr("missing_value")).dtype == dtype
 
 
 @pytest.mark.xfail(

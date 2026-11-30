@@ -333,6 +333,21 @@ def apply_dataset_encoding(  # noqa: C901 (see ruff.toml)
         ds[name].attrs.pop("_FillValue", None)
         ds[name].encoding["_FillValue"] = None
 
+    if missing_value is not None:
+        cast_missing_value(ds[var_name])
+
+
+def cast_missing_value(array: xr.DataArray) -> None:
+    """Give ``missing_value`` the type the variable is written as.
+
+    CF requires it to have the variable's type. xarray casts ``_FillValue``
+    itself but writes the ``missing_value`` attribute as given. Call this
+    after the encoding is applied, so that an encoding ``dtype`` counts.
+    """
+
+    dtype = np.dtype(array.encoding.get("dtype", array.dtype))
+    array.attrs["missing_value"] = dtype.type(array.attrs["missing_value"])
+
 
 def prepare_append_encoding(merged_ds: xr.Dataset, new_ds: xr.Dataset) -> None:
     for name in merged_ds.variables:
