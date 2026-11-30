@@ -406,12 +406,11 @@ def append_to_existing(
 
     temp_path: Path | None = None
     check_path: Path | None = None
+    # Open the existing file without decoding coordinates, and compare and
+    # concatenate it with new_ds in the same raw form: every non-index
+    # variable is a data variable on both sides, and each ``coordinates``
+    # attribute is kept as written.
     existing_ds = xr.open_dataset(
-        output_path,
-        decode_times=False,
-        mask_and_scale=False,
-    )
-    existing_check_ds = xr.open_dataset(
         output_path,
         decode_times=False,
         mask_and_scale=False,
@@ -432,9 +431,9 @@ def append_to_existing(
             mask_and_scale=False,
             decode_coords=False,
         )
-        _validate_append_compatible(existing_check_ds, new_check_ds, variable, time_dim)
+        _validate_append_compatible(existing_ds, new_check_ds, variable, time_dim)
         merged_ds = xr.concat(
-            [existing_ds, new_ds],
+            [existing_ds, new_ds.reset_coords()],
             dim=time_dim,
             data_vars="minimal",
             coords="minimal",
@@ -460,7 +459,6 @@ def append_to_existing(
             new_check_ds.close()
         if check_path is not None:
             check_path.unlink(missing_ok=True)
-        existing_check_ds.close()
         existing_ds.close()
 
     os.replace(temp_path, output_path)

@@ -47,11 +47,6 @@ def _data() -> np.ndarray:
     return np.ones((1, 2, 2), dtype="f4")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="append fails for variables with a scalar coordinate",
-)
 def test_append_for_variable_with_scalar_coordinate(project, tmp_path):
     info = project.dataset_info(dataset_info(tmp_path))
     variable = _tas(project)

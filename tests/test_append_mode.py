@@ -98,6 +98,45 @@ class DatasetWriterAppendModeTests(unittest.TestCase):
             np.testing.assert_array_equal(actual["tos"].values, full_data)
             xr.testing.assert_identical(equivalent(actual), equivalent(expected))
 
+    def test_append_with_scalar_coordinate_matches_cmorize(self) -> None:
+        # tas has a scalar height coordinate (C2).
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            info = self.project.dataset_info(dataset_info(tmp_path))
+            variable = self.project.variable("tas_tavg-h2m-hxy-u", table_id="atmos")
+            output_path = tmp_path / "writer.nc"
+            existing_data = np.arange(4, dtype="f4").reshape(1, 2, 2)
+            append_data = np.arange(4, 8, dtype="f4").reshape(1, 2, 2)
+
+            full_time = time_axis(
+                self.project, values=[15.0, 45.0], bounds=[[0.0, 30.0], [30.0, 60.0]]
+            )
+            expected_path = cmor.cmorize(
+                info,
+                variable,
+                [full_time, *horizontal_axes(self.project)],
+                np.concatenate([existing_data, append_data], axis=0),
+                path=tmp_path / "expected.nc",
+            )
+
+            for existing, data, time_values, time_bounds in (
+                ("error", existing_data, [15.0], [[0.0, 30.0]]),
+                ("append", append_data, [45.0], [[30.0, 60.0]]),
+            ):
+                with cmor.DatasetWriter(
+                    info,
+                    variable,
+                    [time_axis(self.project), *horizontal_axes(self.project)],
+                    path=output_path,
+                    existing=existing,
+                ) as writer:
+                    writer.write(data, time_values=time_values, time_bounds=time_bounds)
+
+            actual = load_dataset(output_path)
+            expected = load_dataset(expected_path)
+            self.assertEqual(actual["tas"].attrs["coordinates"], "height")
+            xr.testing.assert_identical(equivalent(actual), equivalent(expected))
+
     def test_append_rejects_incompatible_non_time_axis(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
