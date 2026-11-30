@@ -169,29 +169,23 @@ def test_bounds_formula_terms_follow_table(project, axis_name):
     assert _bounds_formula_terms(axis) == axis.z_bounds_factors
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="a DatasetWriter block with no writes raises and leaks staging",
-)
 def test_writer_block_without_writes_leaves_no_staging(project, tmp_path):
     staging_dir = tmp_path / "staging"
     staging_dir.mkdir()
     info = project.dataset_info(dataset_info(tmp_path))
 
-    try:
+    with pytest.warns(UserWarning, match="without any data written"):
         with cmor.DatasetWriter(
             info,
             _tas(project),
             [time_axis(project), *horizontal_axes(project)],
             path=tmp_path / "unused.nc",
             staging_dir=staging_dir,
-        ):
+        ) as writer:
             pass
-    finally:
-        leftovers = list(staging_dir.iterdir())
 
-    assert leftovers == []
+    assert writer._closed
+    assert list(staging_dir.iterdir()) == []
     assert not (tmp_path / "unused.nc").exists()
 
 
