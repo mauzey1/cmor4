@@ -242,6 +242,73 @@ INTERNAL_DATASET_KEYS: frozenset[str] = frozenset({
 CMOR_OWNED_ATTRIBUTES: tuple[str, ...] = ("tracking_id", "creation_date")
 
 
+def is_global_attribute_key(key: str) -> bool:
+    """Return whether *key* may be written as a NetCDF global attribute.
+
+    Output controls (:data:`INTERNAL_DATASET_KEYS`) and keys that start with
+    ``_`` are never written, whether they come from the dataset metadata or
+    from ``attrs``.
+    """
+
+    return key not in INTERNAL_DATASET_KEYS and not key.startswith("_")
+
+
+def global_attribute_items(values: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the entries of *values* that can be written as global attributes."""
+
+    return {
+        key: val
+        for key, val in values.items()
+        if is_global_attribute_key(key) and MetadataModel.is_netcdf_attr_value(val)
+    }
+
+
+_LABEL_ATTRIBUTES = (
+    "branding_suffix",
+    "temporal_label",
+    "vertical_label",
+    "horizontal_label",
+    "area_label",
+)
+
+
+def _variable_global_attributes(variable: Any) -> dict[str, Any]:
+    """Return the global attributes that come from the variable."""
+
+    var_id, labels = variable.names()
+    attrs: dict[str, Any] = {
+        "variable_id": var_id,
+        "branded_variable": labels["branded_name"],
+    }
+    attrs.update({key: labels[key] for key in _LABEL_ATTRIBUTES if key in labels})
+    for key, val in (
+        ("frequency", variable.frequency),
+        ("realm", variable.realm),
+        ("table_id", variable.table_id),
+        ("table_info", variable.table_info),
+    ):
+        if val is not None:
+            attrs[key] = val
+    return attrs
+
+
+def _summary_attributes(
+    attrs: Mapping[str, Any], metadata: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Return the default ``history`` and ``title`` for the attributes so far."""
+
+    conv = attrs.get("Conventions", "CF-1.12")
+    mip_era = attrs.get("mip_era") or metadata.get("mip_era", "CMIP")
+    summary = {
+        "history": f"{attrs['creation_date']} ; CMOR rewrote data to be "
+        f"consistent with {conv} and {mip_era} data requirements.",
+    }
+    src = attrs.get("source_id") or metadata.get("source_id", "")
+    if src:
+        summary["title"] = f"{src} output prepared for {mip_era}"
+    return summary
+
+
 def drop_cmor_owned(values: Mapping[str, Any], source: str) -> dict[str, Any]:
     """Return *values* without CMOR-owned keys, warning for each one given."""
 
@@ -401,52 +468,18 @@ class DatasetMetadata(MetadataModel):
         attrs: dict[str, Any] = {
             "Conventions": metadata.get("Conventions", "CF-1.12"),
             "cmor_version": _VERSION,
+            **global_attribute_items(metadata),
         }
-        for key, val in metadata.items():
-            if key in INTERNAL_DATASET_KEYS or key.startswith("_"):
-                continue
-            if MetadataModel.is_netcdf_attr_value(val):
-                attrs[key] = val
-
-        var_id, labels = variable.names()
-        attrs.setdefault("variable_id", var_id)
-        attrs.setdefault("branded_variable", labels["branded_name"])
-        for key in (
-            "branding_suffix",
-            "temporal_label",
-            "vertical_label",
-            "horizontal_label",
-            "area_label",
-        ):
-            if key in labels:
-                attrs.setdefault(key, labels[key])
-        for key, val in (
-            ("frequency", variable.frequency),
-            ("realm", variable.realm),
-            ("table_id", variable.table_id),
-        ):
-            if val is not None:
-                attrs.setdefault(key, val)
-        if variable.table_info is not None:
-            attrs.setdefault("table_info", variable.table_info)
+        for key, val in _variable_global_attributes(variable).items():
+            attrs.setdefault(key, val)
         attrs.setdefault("variant_label", self.variant_label())
         attrs.update(runtime)
-
-        conv = attrs.get("Conventions", "CF-1.12")
-        mip_era = attrs.get("mip_era") or metadata.get("mip_era", "CMIP")
-        attrs.setdefault(
-            "history",
-            f"{runtime['creation_date']} ; CMOR rewrote data to be consistent with "
-            f"{conv} and {mip_era} data requirements.",
-        )
-        src = attrs.get("source_id") or metadata.get("source_id", "")
-        if src:
-            attrs.setdefault("title", f"{src} output prepared for {mip_era}")
+        for key, val in _summary_attributes(attrs, metadata).items():
+            attrs.setdefault(key, val)
 
         if extra_attrs:
-            attrs.update(
-                drop_cmor_owned(MetadataModel.netcdf_attrs(extra_attrs), "attrs")
-            )
+            extra = drop_cmor_owned(MetadataModel.netcdf_attrs(extra_attrs), "attrs")
+            attrs.update(global_attribute_items(extra))
         return attrs
 
     def runtime_attributes(self, now: datetime) -> dict[str, Any]:

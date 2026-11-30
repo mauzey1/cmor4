@@ -507,7 +507,7 @@ the prefix in option 1: a generated ID looks like
 ``hdl:21.14107/1c4f33bb-12a4-46cd-b22f-3d78ada73c58``. Because the CV
 entry has a single value, a ``tracking_prefix`` you set must equal
 ``hdl:21.14107``. ``tracking_prefix`` is never written as a global
-attribute.
+attribute, even if you pass it in ``attrs``.
 
 .. _cv-variant-label:
 
