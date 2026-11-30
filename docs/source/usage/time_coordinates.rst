@@ -17,7 +17,8 @@ Calendars and bounds
 --------------------
 
 Set the calendar that your source data uses. Give time values and bounds
-in the axis's ``units``. This code creates a monthly time axis on a
+in the axis's ``units``. Continuing from the :doc:`basic_usage` example
+(which defines ``project``), this code creates a monthly time axis on a
 ``noleap`` calendar:
 
 .. code-block:: python

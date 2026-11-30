@@ -118,7 +118,7 @@ The user guide provides practical examples for common CMOR tasks:
       :show-inheritance:
    ```
 
-2. Add it to the table of contents in `source/api/classes.rst` and `source/index.rst`
+2. Add it to the table of contents in `source/api/classes.rst`
 
 ### Documenting a New Function
 
@@ -136,7 +136,7 @@ Add the function to `source/api/functions.rst`:
 
 - **Cross-references**: Link to other classes/functions using backticks with colons: `` :class:`DatasetInfo` `` or `` :func:`cmorize` ``
 
-- **Code blocks**: Use `::` followed by an indented block, or use `` ```python `` for syntax highlighting.
+- **Code blocks**: Use `::` followed by an indented block, or use `.. code-block:: python` for syntax highlighting.
 
 ## Troubleshooting
 

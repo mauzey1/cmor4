@@ -40,21 +40,24 @@ CMOR works with a CV in two stages:
    :class:`~cmor.ControlledVocabularyError`. Attributes that the CV does not
    mention are generally allowed.
 
-Defaults never replace a nonempty value you supplied. Most defaults fill
-only attributes that are absent. The ``source_id``, ``institution`` and
-``experiment_id`` defaults also treat ``None`` and ``""`` as missing and
-replace them.
+Defaults never replace a nonempty value you supplied, with one exception:
+CMOR always sets ``tracking_id`` itself (see :ref:`cv-tracking-id`). Most
+defaults fill only attributes that are absent or ``None``. The
+``source_id``, ``institution`` and ``experiment_id`` defaults also replace
+``""``.
 
 Defaults are applied in this order:
 
-1. scalar CV values;
-2. ``source_id`` record values;
-3. ``institution`` from ``institution_id``;
-4. ``experiment_id`` record values;
-5. ``license`` rendered from its template;
-6. runtime values (``Conventions``, ``creation_date``, ``variant_label``,
+1. bare-number RIPF indices get their letter, if the CV's patterns require
+   it (see :ref:`cv-variant-label`);
+2. scalar CV values;
+3. ``source_id`` record values;
+4. ``institution`` from ``institution_id``;
+5. ``experiment_id`` record values;
+6. ``license`` rendered from its template;
+7. runtime values (``Conventions``, ``creation_date``, ``variant_label``,
    ``tracking_id``) and single-valued required attributes;
-7. attributes injected by lookup objects.
+8. attributes injected by lookup objects.
 
 Validation happens at two points:
 
@@ -213,7 +216,9 @@ once defaults have been applied. CMOR can fill in some of them itself:
        :ref:`cv-tracking-id`).
    * - Others
      - The CV value, if the entry is single-valued. One-item lists that
-       look like regular expressions are not used.
+       look like regular expressions are not used. Nor is any one-item
+       value that contains one of the characters ``, ( ) | ^ $ [ ] { } \``,
+       so a required ``comment: ["a, b"]`` is not used as a default.
 
 If a required attribute is still missing at validation, validation fails.
 (One exception for legacy POSIX patterns is described in
@@ -335,7 +340,8 @@ Accepts three forms:
 
   A supplied ``license_id`` must be a key of the catalog. A supplied
   ``license_type`` or ``license_url`` must match the selected entry. If you
-  do not supply ``license``, CMOR renders it from the template.
+  do not supply ``license``, CMOR renders it from the template, but only
+  when you give a ``license_id`` that is in the catalog.
 
 .. _cv-source-type:
 
@@ -499,12 +505,12 @@ Each of ``realization_index``, ``initialization_index``, ``physics_index``
 and ``forcing_index`` must be a positive integer. You can give it as a
 number (``3``) or with its letter (``r3``). If the CV's patterns require
 the letter, CMOR adds it, so the file has ``realization_index = "r3"``.
-When all four are present, CMOR builds ``variant_label`` from them
-(``r3i1p1f1``).
+If the CV requires ``variant_label`` and all four indices are present,
+CMOR builds the label from them (``r3i1p1f1``).
 
 An index may end in lowercase letters only if the CV's pattern for that
 index allows them. The CMIP7 CV allows a date-style initialization index
-with an optional ``a``-``e`` suffix (``i202001a``, giving
+with an optional suffix of the letters ``a``-``e`` (``i202001a``, giving
 ``r1i202001ap1f1``); without such a pattern, a suffix is an error.
 
 The CMIP7 CV constrains the label and each index with POSIX patterns, and
@@ -525,9 +531,11 @@ every pattern requires the letter:
    ]
 
 CMOR checks the label only when the CV gives ``variant_label`` a list of
-allowed values or patterns. The label must then have the
-``r<N>i<N>p<N>f<N>`` form or match one of those patterns. If the CV only
-requires the attribute (as obs4MIPs does), any string is accepted.
+allowed values or patterns. The label must then match one of the list's
+values or patterns. If the list is a single legacy POSIX pattern (as in
+CMIP6), the label must instead have the ``r<N>i<N>p<N>f<N>`` form or match
+that pattern. If the CV only requires the attribute (as obs4MIPs does), any
+string is accepted.
 
 ``grid_label``
 ~~~~~~~~~~~~~~
