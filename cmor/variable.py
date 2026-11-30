@@ -68,7 +68,8 @@ class Variable(MetadataModel):
     comment:
         Free-text notes about the variable.
     flag_values:
-        Values used in flag (category) data, such as ``[0, 1, 2]``.
+        Values used in flag (category) data, as a space-separated string,
+        such as ``"0 1 2"``.
     flag_meanings:
         Space-separated meaning of each flag value, in the same order as
         ``flag_values``.
@@ -93,7 +94,9 @@ class Variable(MetadataModel):
         ``realm`` global attribute.
     table_info:
         Description of the table file the variable came from. Written as the
-        ``table_info`` global attribute.
+        ``table_info`` global attribute only when no project tables are used.
+        With project tables, CMOR writes its own ``table_info``, naming the
+        table file, its date and its MD5 checksum.
     valid_min:
         Smallest expected data value. CMOR warns about values below it.
     valid_max:

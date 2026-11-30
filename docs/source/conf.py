@@ -32,7 +32,6 @@ exclude_patterns = []
 autodoc_default_options = {
     "members": True,
     "member-order": "bysource",
-    "special-members": "__init__",
     "undoc-members": True,
     "exclude-members": "__weakref__",
 }
@@ -41,7 +40,7 @@ autodoc_default_options = {
 autodoc_typehints = (
     "description"  # Show type hints only in parameter descriptions, not signatures
 )
-autodoc_typehints_description_target = "all"  # Add types to all params
+autodoc_typehints_description_target = "documented"  # Types for documented params
 autodoc_typehints_format = "short"  # Use short form (e.g., list instead of typing.List)
 python_use_unqualified_type_names = (
     True  # Use short names (e.g., Dataset instead of xarray.Dataset)
@@ -69,7 +68,7 @@ napoleon_use_admonition_for_references = False
 napoleon_use_ivar = False
 napoleon_use_param = True
 napoleon_use_rtype = True
-napoleon_preprocess_types = True
+napoleon_preprocess_types = False
 napoleon_type_aliases = {
     "StrSeq": "list[str] | tuple[str, ...] | None",
     "StrTuple": "tuple[str, ...] | None",
@@ -95,3 +94,22 @@ intersphinx_mapping = {
 
 html_theme = "furo"
 html_static_path = ["_static"]
+
+
+# -- Docstring post-processing -----------------------------------------------
+
+
+def _split_embedded_newlines(app, what, name, obj, options, lines):
+    """Split docstring lines that contain newlines.
+
+    Napoleon joins the lines of a multi-line ``Raises`` entry with
+    ``"\\n    "``. The result is a single line with embedded newlines, and its
+    indentation ends up as literal spaces in the rendered text. Splitting
+    the lines lets reStructuredText treat them as normal continuation lines.
+    """
+    lines[:] = [part for line in lines for part in line.split("\n")]
+
+
+def setup(app):
+    # Napoleon runs at the default priority (500); run after it.
+    app.connect("autodoc-process-docstring", _split_embedded_newlines, priority=600)
