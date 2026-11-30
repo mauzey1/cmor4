@@ -9,7 +9,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Mapping
 from datetime import datetime, timezone
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
 import numpy as np
 from pydantic import (
@@ -132,6 +132,11 @@ CoercedF = Annotated[
 ]
 AxisStr = Annotated[str, StringConstraints(to_upper=True)] | None
 BoolCoerced = Annotated[bool | None, BeforeValidator(_to_bool)]
+# CF ``positive`` attribute, accepting any case.
+PositiveLiteral = Annotated[
+    Literal["up", "down"] | None,
+    BeforeValidator(lambda value: value.lower() if isinstance(value, str) else value),
+]
 
 
 # ---------------------------------------------------------------------------

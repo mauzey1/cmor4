@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Mapping, Sequence, Union
+from typing import TYPE_CHECKING, Any, Mapping, Sequence, Union
 
 import numpy as np
-from pydantic import BeforeValidator, Field
+from pydantic import Field
 
-from ._metadata import CoercedF, IntTuple, MetadataModel, StrOrTuple, StrSeq
+from ._metadata import (
+    CoercedF,
+    IntTuple,
+    MetadataModel,
+    PositiveLiteral,
+    StrOrTuple,
+    StrSeq,
+)
 from ._metadata import numeric_or_none as _numeric_or_none
 from .exceptions import VariableValidationError
 
@@ -16,12 +23,6 @@ if TYPE_CHECKING:
     from .axis import Axis
     from .zfactor import ZFactor
 
-
-# Literal type for the CF positive attribute, accepting any case.
-PositiveLiteral = Annotated[
-    Literal["up", "down"] | None,
-    BeforeValidator(lambda value: value.lower() if isinstance(value, str) else value),
-]
 
 # ---------------------------------------------------------------------------
 # Variable
@@ -84,7 +85,8 @@ class Variable(MetadataModel):
     formula_terms:
         Value for the ``formula_terms`` attribute. CMOR normally sets it.
     positive:
-        ``"up"`` or ``"down"``, for vertical fluxes.
+        ``"up"`` or ``"down"``, for vertical fluxes. Any case is accepted
+        and stored in lowercase.
     frequency:
         Sampling frequency, such as ``"mon"``. Written as the ``frequency``
         global attribute.

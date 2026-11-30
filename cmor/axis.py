@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import re
 import warnings
-from typing import TYPE_CHECKING, Any, Literal, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 import cftime
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ._metadata import AxisStr, BoolCoerced, CoercedF, MetadataModel, StrSeq
+from ._metadata import (
+    AxisStr,
+    BoolCoerced,
+    CoercedF,
+    MetadataModel,
+    PositiveLiteral,
+    StrSeq,
+)
 from ._metadata import numeric_or_none as _numeric_or_none
 from ._time import cftime_interval_days as _cftime_interval_days
 from .exceptions import AxisValidationError, TableValidationError
@@ -59,7 +66,8 @@ class Axis(MetadataModel):
     axis:
         CF axis type: ``"X"``, ``"Y"``, ``"Z"``, or ``"T"``.
     positive:
-        ``"up"`` or ``"down"``, for vertical axes.
+        ``"up"`` or ``"down"``, for vertical axes. Any case is accepted
+        and stored in lowercase.
     formula:
         Formula for a parametric vertical coordinate, from the table.
     valid_min:
@@ -120,7 +128,7 @@ class Axis(MetadataModel):
     standard_name: str | None = None
     long_name: str | None = None
     axis: AxisStr = None
-    positive: Literal["up", "down"] | None = None
+    positive: PositiveLiteral = None
     formula: str | None = None
     valid_min: CoercedF = None
     valid_max: CoercedF = None
