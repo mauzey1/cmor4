@@ -7,7 +7,8 @@ loaded CMIP7 variable table, coordinate attributes come from the coordinate
 and grid tables, and hybrid-coordinate z-factor
 attributes come from the formula terms table. The notebook dictionaries focus
 on dataset and custom grid metadata. The examples use `project.variable(...)`,
-`project.axis(...)`, `project.zfactor(...)`, and `project.dataset_info(...)`
+`project.axis(...)`, `project.zfactor(...)`, `project.grid(...)`, and
+`project.dataset_info(...)`
 to combine runtime values with table metadata. Fixed scalar coordinates such
 as `height2m` are added during dataset creation when the selected variable
 requires them.
@@ -19,7 +20,7 @@ Create the notebook environment from the repository root:
 ```bash
 python -m venv venv
 source venv/bin/activate
-pip install -e .[notebook]
+pip install -e ".[notebook]"
 ```
 
 Start JupyterLab:

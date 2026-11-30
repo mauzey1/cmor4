@@ -176,7 +176,10 @@ Time-varying formula terms
 For a hybrid vertical coordinate, give the constant formula terms their
 values when you create the writer. Create a term that changes with time,
 such as surface pressure ``ps``, without values. Then pass its values with
-every chunk. This code writes hybrid-level cloud fraction one month at
+every chunk. Continuing from the hybrid sigma-pressure example in
+:doc:`vertical_coordinates` (which defines ``project``, ``dataset``,
+``cloud_variable``, ``hybrid_axes``, ``data``, ``a``, ``a_bounds``, ``b``
+and ``b_bounds``), this code writes hybrid-level cloud fraction one month at
 a time, passing a new surface pressure array with each month:
 
 .. code-block:: python
