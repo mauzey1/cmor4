@@ -219,11 +219,6 @@ def test_writer_path_accepts_str(project, tmp_path):
     assert Path(path).is_file()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UserWarning,
-    reason="re-passing a prepared DatasetInfo warns about tracking_id",
-)
 def test_dataset_info_round_trip_does_not_warn(project, tmp_path):
     prepared = project.dataset_info(dataset_info(tmp_path))
 

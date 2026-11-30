@@ -41,8 +41,9 @@ CMOR works with a CV in two stages:
    mention are generally allowed.
 
 Defaults never replace a nonempty value you supplied, with one exception:
-CMOR always sets ``tracking_id`` itself (see :ref:`cv-tracking-id`). Most
-defaults fill only attributes that are absent or ``None``. The
+CMOR always sets ``tracking_id`` and ``creation_date`` itself, for each file
+it writes (see :ref:`cv-tracking-id`). Most defaults fill only attributes
+that are absent or ``None``. The
 ``source_id``, ``institution`` and ``experiment_id`` defaults also replace
 ``""``.
 
@@ -55,8 +56,8 @@ Defaults are applied in this order:
 4. ``institution`` from ``institution_id``;
 5. ``experiment_id`` record values;
 6. ``license`` rendered from its template;
-7. runtime values (``Conventions``, ``creation_date``, ``variant_label``,
-   ``tracking_id``) and single-valued required attributes;
+7. runtime values (``Conventions`` and ``variant_label``) and
+   single-valued required attributes;
 8. attributes injected by lookup objects.
 
 Validation happens at two points:
@@ -207,13 +208,15 @@ once defaults have been applied. CMOR can fill in some of them itself:
        value, or the last value in its list. With no usable CV value,
        ``CF-1.12``. See :ref:`cv-caveats` for a special case.
    * - ``creation_date``
-     - The current UTC time, formatted ``YYYY-MM-DDTHH:MM:SSZ``.
+     - The UTC time the file is written, formatted
+       ``YYYY-MM-DDTHH:MM:SSZ``. ``history`` starts with the same time.
+       Always set by CMOR, see :ref:`cv-tracking-id`.
    * - ``variant_label``
      - Built from ``realization_index``, ``initialization_index``,
        ``physics_index`` and ``forcing_index`` (see :ref:`cv-variant-label`).
    * - ``tracking_id``
-     - A new UUID, with a prefix when one is available (see
-       :ref:`cv-tracking-id`).
+     - A new UUID for each file, with a prefix when one is available.
+       Always set by CMOR, see :ref:`cv-tracking-id`.
    * - Others
      - The CV value, if the entry is single-valued. One-item lists that
        look like regular expressions are not used. Nor is any one-item
@@ -450,8 +453,8 @@ other keys in this section, such as CMIP7's ``*_example`` entries:
 
 .. _cv-tracking-id:
 
-``tracking_id`` and ``tracking_id_prefix``
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+``tracking_id``, ``tracking_id_prefix`` and ``creation_date``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 CMOR always sets ``tracking_id`` itself. If the CV requires it, CMOR
 generates a new UUID for every file it writes, including each segment and
@@ -459,10 +462,20 @@ each append. With a prefix the ID has the form ``<prefix>/<uuid4>``.
 Without one it is just the UUID. If ``tracking_id`` is not required, CMOR
 does not write one.
 
-You cannot set ``tracking_id`` yourself. If you pass one to
-:meth:`~cmor.ProjectTables.dataset_info`, in ``attrs``, or in a
+CMOR sets ``creation_date`` the same way: for each file, the UTC time the
+file is written. ``history`` starts with the same time. CMOR writes
+``creation_date`` even without project tables.
+
+Both values are created when a file is written, so the
+:class:`~cmor.DatasetInfo` returned by
+:meth:`~cmor.ProjectTables.dataset_info` contains neither. The check for
+required attributes doesn't need them, and their values are checked in the
+written file's attributes.
+
+You cannot set ``tracking_id`` or ``creation_date`` yourself. If you pass
+one to :meth:`~cmor.ProjectTables.dataset_info`, in ``attrs``, or in a
 :class:`~cmor.DatasetInfo`, CMOR ignores it and emits a ``UserWarning``.
-To control the prefix, set ``tracking_prefix`` instead.
+To control the ``tracking_id`` prefix, set ``tracking_prefix`` instead.
 
 The prefix for a generated ID comes from the first of these that is
 available:

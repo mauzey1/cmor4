@@ -16,7 +16,9 @@ class DatasetInfo(DatasetMetadata):
     Returned by :meth:`ProjectTables.dataset_info`; pass it to
     :func:`cmorize` or :class:`DatasetWriter`. Read fields as attributes
     (``info.source_id``). Use ``info.to_dict()`` to get all global
-    attributes, including project-specific ones, as a dictionary.
+    attributes, including project-specific ones, as a dictionary. It
+    doesn't include ``tracking_id`` or ``creation_date``, which CMOR sets
+    for each file it writes.
 
     See :doc:`/usage/controlled_vocabularies` for how the defaults are
     filled.
