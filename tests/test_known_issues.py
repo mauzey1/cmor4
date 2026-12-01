@@ -98,11 +98,6 @@ def test_missing_value_has_variable_type(project, tmp_path, encoding, dtype):
         assert np.asarray(tas.getncattr("missing_value")).dtype == dtype
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason="Variable.chunksizes bypasses the CMIP7 chunk-size check",
-)
 def test_variable_chunksizes_are_validated(project, tmp_path):
     info = project.dataset_info(dataset_info(tmp_path))
     variable = _tas(project, chunksizes=(1, 1, 1))
