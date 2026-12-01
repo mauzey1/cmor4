@@ -236,15 +236,25 @@ INTERNAL_DATASET_KEYS: frozenset[str] = frozenset({
 })
 
 
-def warn_tracking_id_ignored(source: str) -> None:
-    """Warn that a user-supplied ``tracking_id`` will be replaced."""
+# Global attributes that only CMOR sets. CMOR generates them for each file it
+# writes, so a prepared DatasetInfo never contains them, and a value supplied
+# by the user is dropped with a warning.
+CMOR_OWNED_ATTRIBUTES: tuple[str, ...] = ("tracking_id", "creation_date")
 
-    warnings.warn(
-        f"tracking_id supplied in {source} is ignored; CMOR generates the "
-        "tracking_id for each file.",
-        UserWarning,
-        stacklevel=3,
-    )
+
+def drop_cmor_owned(values: Mapping[str, Any], source: str) -> dict[str, Any]:
+    """Return *values* without CMOR-owned keys, warning for each one given."""
+
+    kept = dict(values)
+    for key in CMOR_OWNED_ATTRIBUTES:
+        if kept.pop(key, None) is not None:
+            warnings.warn(
+                f"{key} supplied in {source} is ignored; CMOR generates the "
+                f"{key} for each file.",
+                UserWarning,
+                stacklevel=3,
+            )
+    return kept
 
 
 class DatasetMetadata(MetadataModel):
@@ -386,13 +396,8 @@ class DatasetMetadata(MetadataModel):
         extra_attrs: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Return complete NetCDF global attributes for this dataset and variable."""
-        creation_date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        metadata = self.to_dict()
-        if getattr(self, "project", None) is None and "tracking_id" in metadata:
-            # Without project tables nothing generated this value: it came
-            # from the user, so drop it.
-            warn_tracking_id_ignored("the dataset metadata")
-            del metadata["tracking_id"]
+        runtime = self.runtime_attributes(datetime.now(timezone.utc))
+        metadata = drop_cmor_owned(self.to_dict(), "the dataset metadata")
         attrs: dict[str, Any] = {
             "Conventions": metadata.get("Conventions", "CF-1.12"),
             "cmor_version": _VERSION,
@@ -425,13 +430,13 @@ class DatasetMetadata(MetadataModel):
         if variable.table_info is not None:
             attrs.setdefault("table_info", variable.table_info)
         attrs.setdefault("variant_label", self.variant_label())
-        attrs.setdefault("creation_date", creation_date)
+        attrs.update(runtime)
 
         conv = attrs.get("Conventions", "CF-1.12")
         mip_era = attrs.get("mip_era") or metadata.get("mip_era", "CMIP")
         attrs.setdefault(
             "history",
-            f"{creation_date} ; CMOR rewrote data to be consistent with "
+            f"{runtime['creation_date']} ; CMOR rewrote data to be consistent with "
             f"{conv} and {mip_era} data requirements.",
         )
         src = attrs.get("source_id") or metadata.get("source_id", "")
@@ -439,8 +444,24 @@ class DatasetMetadata(MetadataModel):
             attrs.setdefault("title", f"{src} output prepared for {mip_era}")
 
         if extra_attrs:
-            extra = MetadataModel.netcdf_attrs(extra_attrs)
-            if extra.pop("tracking_id", None) is not None:
-                warn_tracking_id_ignored("attrs")
-            attrs.update(extra)
+            attrs.update(
+                drop_cmor_owned(MetadataModel.netcdf_attrs(extra_attrs), "attrs")
+            )
+        return attrs
+
+    def runtime_attributes(self, now: datetime) -> dict[str, Any]:
+        """Return the attributes CMOR generates for one output file.
+
+        ``creation_date`` is *now*, in UTC. ``tracking_id`` is a new ID, and
+        is set only with project tables whose CV requires it.
+        """
+
+        attrs: dict[str, Any] = {
+            "creation_date": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        }
+        project = getattr(self, "project", None)
+        if project is not None:
+            tracking_id = project.cv._new_tracking_id(self.tracking_prefix)
+            if tracking_id is not None:
+                attrs["tracking_id"] = tracking_id
         return attrs

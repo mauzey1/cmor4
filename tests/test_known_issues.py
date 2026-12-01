@@ -210,11 +210,6 @@ def test_writer_path_none_builds_path_from_templates(project, tmp_path):
     assert tmp_path in path.parents
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UserWarning,
-    reason="re-passing a prepared DatasetInfo warns about tracking_id",
-)
 def test_dataset_info_round_trip_does_not_warn(project, tmp_path):
     prepared = project.dataset_info(dataset_info(tmp_path))
 

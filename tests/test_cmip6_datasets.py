@@ -103,6 +103,17 @@ def _cmip6_project(*extra_tables: str) -> cmor.ProjectTables:
     )
 
 
+def _masso_file_attrs(project: cmor.ProjectTables, outpath: str | Path) -> dict:
+    """Return the global attributes CMOR builds for one masso file.
+
+    ``tracking_id`` and ``creation_date`` are generated for each file, so
+    they are read from the file's attributes, not from ``dataset_info()``.
+    """
+    info = project.dataset_info(_amip_attrs(outpath))
+    variable = project._dataset_for_variable(info, project.variable("masso"))[1]
+    return info.global_attributes(variable)
+
+
 def _amip_attrs(outpath: str | Path, **overrides: Any) -> dict[str, Any]:
     """Minimal valid CMIP6 AMIP dataset metadata.
 
@@ -911,8 +922,7 @@ class TestOutputAttributes(unittest.TestCase):
         The CMIP6 CV defines ``tracking_id: ['hdl:21.14100/.*']``.
         """
         with tempfile.TemporaryDirectory() as tmp:
-            info = self.project.dataset_info(_amip_attrs(tmp))
-            tracking_id = info.to_dict().get("tracking_id", "")
+            tracking_id = _masso_file_attrs(self.project, tmp)["tracking_id"]
             self.assertTrue(
                 tracking_id.startswith("hdl:21.14100/"),
                 "tracking_id should start with 'hdl:21.14100/' "
@@ -922,8 +932,7 @@ class TestOutputAttributes(unittest.TestCase):
     def test_tracking_id_has_uuid_suffix(self) -> None:
         """The tracking_id UUID portion matches the standard UUID4 format."""
         with tempfile.TemporaryDirectory() as tmp:
-            info = self.project.dataset_info(_amip_attrs(tmp))
-            tracking_id = info.to_dict().get("tracking_id", "")
+            tracking_id = _masso_file_attrs(self.project, tmp)["tracking_id"]
             uuid_part = tracking_id.split("/", 1)[-1] if "/" in tracking_id else ""
             uuid_pattern = re.compile(
                 r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
@@ -951,8 +960,7 @@ class TestOutputAttributes(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as tmp:
-            info = self.project.dataset_info(_amip_attrs(tmp))
-            tracking_id = info.to_dict().get("tracking_id", "")
+            tracking_id = _masso_file_attrs(self.project, tmp)["tracking_id"]
             self.assertRegex(
                 tracking_id,
                 python_pattern,
@@ -1261,25 +1269,23 @@ class TestCmip6DatasetRoundtrip(unittest.TestCase):
     def test_creation_date_is_iso8601_format(self) -> None:
         """The creation_date attribute is in ISO 8601 UTC format."""
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("cmor.cv.datetime") as mock_datetime:
+            with patch("cmor._metadata.datetime") as mock_datetime:
                 mock_datetime.now.return_value = datetime(
                     2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc
                 )
-                info = self.project.dataset_info(_amip_attrs(tmp))
+                attrs = _masso_file_attrs(self.project, tmp)
                 mock_datetime.now.assert_called_once_with(timezone.utc)
-            creation_date = info.to_dict().get("creation_date", "")
-            self.assertEqual(creation_date, "2026-01-02T03:04:05Z")
+            self.assertEqual(attrs["creation_date"], "2026-01-02T03:04:05Z")
+            self.assertTrue(attrs["history"].startswith("2026-01-02T03:04:05Z ; "))
 
     def test_two_sequential_datasets_get_unique_tracking_ids(self) -> None:
-        """Each dataset_info call generates a unique tracking_id."""
+        """Each file gets a unique tracking_id."""
         with (
             tempfile.TemporaryDirectory() as tmp1,
             tempfile.TemporaryDirectory() as tmp2,
         ):
-            info1 = self.project.dataset_info(_amip_attrs(tmp1))
-            info2 = self.project.dataset_info(_amip_attrs(tmp2))
-            tid1 = info1.to_dict().get("tracking_id", "")
-            tid2 = info2.to_dict().get("tracking_id", "")
+            tid1 = _masso_file_attrs(self.project, tmp1)["tracking_id"]
+            tid2 = _masso_file_attrs(self.project, tmp2)["tracking_id"]
             self.assertNotEqual(
                 tid1,
                 tid2,
