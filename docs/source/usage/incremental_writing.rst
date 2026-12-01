@@ -80,6 +80,8 @@ bounds:
 
 The ``with`` block calls ``close()`` for you when it ends without an
 error. You can also call ``close()`` yourself; it returns the output path.
+If the block ends before any ``write()``, CMOR writes no file, deletes the
+staging data and emits a ``UserWarning``.
 
 Rules for each write:
 

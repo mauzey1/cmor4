@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, Mapping, Sequence
@@ -25,7 +26,8 @@ class DatasetWriter:
     """Write one variable to NetCDF a chunk of time steps at a time.
 
     Call :meth:`write` once per chunk, then :meth:`close` to finish the file.
-    Use the writer as a context manager to close it automatically. Data is
+    Use the writer as a context manager to close it automatically; if nothing
+    was written, the block writes no file and emits a ``UserWarning``. Data is
     staged on disk until :meth:`close`, so the full variable never has to fit
     in memory.
 
@@ -333,11 +335,16 @@ class DatasetWriter:
         if exc_type is None and not self._closed:
             if self._write_count > 0:
                 self.close()
-            elif self._first_write_after_preserve:
+            else:
+                if not self._first_write_after_preserve:
+                    warnings.warn(
+                        "DatasetWriter block ended without any data written; "
+                        "no file was written.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
                 self._closed = True
                 self._staging.cleanup()
-            else:
-                self.close()
         return False
 
     def _ensure_open(self) -> None:
