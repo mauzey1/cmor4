@@ -397,6 +397,30 @@ class DatasetWriterErrorRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "before any data is written"):
                 writer.close()
 
+    def test_context_manager_without_writes_cleans_up(self) -> None:
+        """An empty with block warns, writes no file and removes staging."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            staging_dir = tmp_path / "staging"
+            staging_dir.mkdir()
+            info = self.project.dataset_info(dataset_info(tmp_path))
+            variable = self.project.variable("tos_tavg-u-hxy-sea", table_id="ocean")
+            axes = [time_axis(self.project), *horizontal_axes(self.project)]
+
+            with self.assertWarnsRegex(UserWarning, "without any data written"):
+                with cmor.DatasetWriter(
+                    info,
+                    variable,
+                    axes,
+                    path=tmp_path / "unused.nc",
+                    staging_dir=staging_dir,
+                ) as writer:
+                    pass
+
+            self.assertTrue(writer._closed)
+            self.assertEqual(list(staging_dir.iterdir()), [])
+            self.assertFalse((tmp_path / "unused.nc").exists())
+
     def test_write_after_close_raises_error(self) -> None:
         """Test that write() after close() raises."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -515,6 +539,46 @@ class DatasetWriterEdgeCaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.project = cmip7_project()
+
+    def test_path_accepts_str(self) -> None:
+        """A str assigned to path between segments is converted to a Path."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            info = self.project.dataset_info(dataset_info(tmp_path))
+            variable = self.project.variable("tos_tavg-u-hxy-sea", table_id="ocean")
+            axes = [time_axis(self.project), *horizontal_axes(self.project)]
+            data = np.ones((1, 2, 2), dtype="f4")
+
+            writer = cmor.DatasetWriter(info, variable, axes, path=tmp_path / "s1.nc")
+            writer.write(data, time_values=[15.0], time_bounds=[[0.0, 30.0]])
+            writer.close(preserve_definition=True)
+
+            writer.path = str(tmp_path / "s2.nc")
+            writer.write(data, time_values=[45.0], time_bounds=[[30.0, 60.0]])
+            path = writer.close()
+
+            self.assertEqual(path, tmp_path / "s2.nc")
+            self.assertTrue(path.is_file())
+
+    def test_path_none_builds_path_from_templates(self) -> None:
+        """Without a path, close() builds one from the output templates."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            info = self.project.dataset_info(dataset_info(tmp_path))
+            variable = self.project.variable("tos_tavg-u-hxy-sea", table_id="ocean")
+            axes = [time_axis(self.project), *horizontal_axes(self.project)]
+
+            writer = cmor.DatasetWriter(info, variable, axes)
+            self.assertIsNone(writer.path)
+            writer.write(
+                np.ones((1, 2, 2), dtype="f4"),
+                time_values=[15.0],
+                time_bounds=[[0.0, 30.0]],
+            )
+            path = writer.close()
+
+            self.assertTrue(path.is_file())
+            self.assertIn(tmp_path, path.parents)
 
     def test_time_values_as_list(self) -> None:
         """Test that time_values can be a Python list."""

@@ -70,7 +70,7 @@ def test_each_file_gets_its_own_creation_date(project, tmp_path, monkeypatch):
 
     class _Clock(datetime):
         @classmethod
-        def now(cls, tz=None):  # noqa: ARG003
+        def now(cls, tz=None):
             return next(times)
 
     monkeypatch.setattr("cmor._metadata.datetime", _Clock)
@@ -127,13 +127,17 @@ def test_no_project_creation_date_dropped(tmp_path):
         assert "tracking_id" not in ds.attrs
 
 
-def test_dataset_info_round_trip_keeps_no_cmor_owned_values(project, tmp_path):
+def test_dataset_info_round_trip_does_not_warn(project, tmp_path):
+    # A prepared DatasetInfo holds no CMOR-owned values, so passing it back,
+    # or its to_dict(), gives no "supplied ... is ignored" warning.
     prepared = project.dataset_info(dataset_info(tmp_path))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        again = project.dataset_info(prepared.to_dict())
-    for key in CMOR_OWNED_ATTRIBUTES:
-        assert key not in again.to_dict()
+        again = project.dataset_info(prepared)
+        again_from_dict = project.dataset_info(prepared.to_dict())
+    for info in (again, again_from_dict):
+        for key in CMOR_OWNED_ATTRIBUTES:
+            assert key not in info.to_dict()
 
 
 def test_attrs_internal_keys_not_written(project, tmp_path):

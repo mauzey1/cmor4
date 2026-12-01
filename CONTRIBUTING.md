@@ -73,9 +73,11 @@ The test suite includes these checks:
   to alter output, regenerate them with
   `CMOR_UPDATE_GOLDEN=1 python -m pytest tests/test_golden_datasets.py` and
   explain the diff in the pull request.
-- **Known bugs** (`tests/test_known_issues.py`) are strict `xfail` tests. A
-  fix makes its test pass, and strict mode then reports an XPASS failure.
-  Remove the `xfail` marker in the same pull request.
+- **Known bugs** can be recorded as
+  `@pytest.mark.xfail(strict=True, raises=...)` tests, in the test file for
+  the code they affect. A fix makes its test pass, and strict mode then
+  reports an XPASS failure. Remove the `xfail` marker in the same pull
+  request.
 
 ## Code style
 
