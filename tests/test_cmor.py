@@ -732,6 +732,47 @@ class Cmor4Test(unittest.TestCase):
             self.assertEqual(ds["p0"].attrs["units"], "Pa")
             self.assertEqual(ds["a_bnds"].dims, ("lev", "bnds"))
             self.assertEqual(ds["ps"].dims, ("time", "lat", "lon"))
+            self.assertEqual(
+                ds["lev_bnds"].attrs["formula_terms"],
+                "p0: p0 a: a_bnds b: b_bnds ps: ps",
+            )
+
+    def test_hybrid_sigma_zfactor_without_bounds_rejected(self):
+        # The table's z_bounds_factors name a_bnds, so a needs bounds.
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            info = self.project.dataset_info(dataset_info(Path(tmp_dir)))
+            axes = [
+                time_axis(self.project),
+                self.project.axis(
+                    "standard_hybrid_sigma",
+                    values=[0.9, 0.1],
+                    bounds=[[1.0, 0.5], [0.5, 0.0]],
+                ),
+                *horizontal_axes(self.project),
+            ]
+            variable = self.project.variable(
+                "tnhusscpbl_tavg-al-hxy-u", table_id="atmos"
+            )
+            zfactors = [
+                self.project.zfactor("a", values=[0.9, 0.1]),
+                self.project.zfactor(
+                    "b", values=[0.9, 0.1], bounds=[[1.0, 0.5], [0.5, 0.0]]
+                ),
+                self.project.zfactor("p0", values=100000.0),
+                self.project.zfactor(
+                    "ps", values=np.ones((2, 2, 2), dtype="f4") * 99000.0
+                ),
+            ]
+
+            with self.assertRaisesRegex(ValueError, "not in the dataset: 'a_bnds'"):
+                cmor.cmorize(
+                    info,
+                    variable,
+                    axes,
+                    np.ones((2, 2, 2, 2), dtype="f4"),
+                    zfactors=zfactors,
+                    path=Path(tmp_dir) / "out.nc",
+                )
 
     def test_land_use_fraction_time_point_axis(self):
         with tempfile.TemporaryDirectory() as tmp_dir:

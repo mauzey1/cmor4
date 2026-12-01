@@ -135,17 +135,11 @@ def _bounds_formula_terms(axis: cmor.Axis) -> str | None:
 
 
 def test_bounds_formula_terms_standard_hybrid_sigma(project):
-    # Already correct: the a/b text replacement happens to give the table value.
     axis = _hybrid_axis(project, "standard_hybrid_sigma")
     assert axis.z_bounds_factors
     assert _bounds_formula_terms(axis) == axis.z_bounds_factors
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bounds formula_terms ignore the table's z_bounds_factors",
-)
 @pytest.mark.parametrize(
     "axis_name",
     [

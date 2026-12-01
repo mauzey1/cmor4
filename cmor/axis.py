@@ -99,7 +99,12 @@ class Axis(MetadataModel):
         ``formula_terms`` attribute. See :doc:`/usage/vertical_coordinates`.
     z_bounds_factors:
         Formula terms for the coordinate bounds, in the same form as
-        ``z_factors``, such as ``"ap: ap_bnds b: b_bnds ps: ps"``.
+        ``z_factors``, such as ``"ap: ap_bnds b: b_bnds ps: ps"``. Written
+        as the ``formula_terms`` attribute of the bounds variable.
+        :meth:`ProjectTables.axis` fills it from the coordinate table. Each
+        variable it names that ``z_factors`` doesn't, such as ``ap_bnds``,
+        must be in the output, so give bounds for those z-factors. If it is
+        not set, each term whose variable has bounds points to those bounds.
     bounds_name:
         Name of the bounds variable in the output file. Defaults to
         ``"<out_name>_bnds"`` (``"climatology_bnds"`` for climatology bounds).

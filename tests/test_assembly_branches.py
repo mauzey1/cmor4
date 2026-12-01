@@ -293,3 +293,46 @@ def test_formula_terms_fall_back_to_variable_terms():
     # Without a_bnds and b_bnds in the dataset, the terms are copied unchanged,
     # and the bounds get no formula/standard_name/units the coordinate lacks.
     assert ds["lev_bnds"].attrs == {"formula_terms": "a: a b: b"}
+
+
+def test_bounds_formula_terms_use_z_bounds_factors():
+    ds = _lev_dataset()
+    for name in ("CUSTOM_a", "CUSTOM_b"):
+        ds[name] = (("lev", "bnds"), [[1.0, 0.0]])
+    variable = Variable(name="x", dimensions=("lev",))
+    axis = _lev_axis(
+        z_factors="p0: p0 a: a b: b ps: ps",
+        z_bounds_factors="p0: p0 a: CUSTOM_a b: CUSTOM_b ps: ps",
+    )
+    _assembly.set_formula_terms(ds, [axis], variable, [])
+    assert ds["lev_bnds"].attrs["formula_terms"] == (
+        "p0: p0 a: CUSTOM_a b: CUSTOM_b ps: ps"
+    )
+
+
+def test_bounds_formula_terms_require_named_bounds():
+    # z_bounds_factors names a_bnds, but the z-factor a was given no bounds.
+    ds = _lev_dataset()
+    ds["b_bnds"] = (("lev", "bnds"), [[1.0, 0.0]])
+    variable = Variable(name="x", dimensions=("lev",))
+    axis = _lev_axis(
+        z_factors="p0: p0 a: a b: b ps: ps",
+        z_bounds_factors="p0: p0 a: a_bnds b: b_bnds ps: ps",
+    )
+    with pytest.raises(ValueError, match="not in the dataset: 'a_bnds'"):
+        _assembly.set_formula_terms(ds, [axis], variable, [])
+
+
+def test_bounds_formula_terms_derived_from_each_term_bounds():
+    # Without z_bounds_factors, a term points to its variable's bounds,
+    # whatever the term or bounds variable is called.
+    ds = _lev_dataset()
+    ds["ap"] = ("lev", [0.5], {"bounds": "ap_edges"})
+    ds["ap_edges"] = (("lev", "bnds"), [[1.0, 0.0]])
+    ds["b"] = ("lev", [0.5], {"bounds": "b_bnds"})
+    ds["b_bnds"] = (("lev", "bnds"), [[1.0, 0.0]])
+    ds["ps"] = ("lev", [1.0])
+    variable = Variable(name="x", dimensions=("lev",))
+    axis = _lev_axis(z_factors="ap: ap b: b ps: ps")
+    _assembly.set_formula_terms(ds, [axis], variable, [])
+    assert ds["lev_bnds"].attrs["formula_terms"] == "ap: ap_edges b: b_bnds ps: ps"
