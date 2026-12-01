@@ -595,6 +595,42 @@ class TestCMIP7ChunkingValidation(unittest.TestCase):
 
         self.assertIn("4 mib", str(cm.exception).lower())
 
+    def test_small_variable_chunksizes_rejected(self):
+        """Variable.chunksizes are checked like chunk sizes in encoding."""
+        dataset = self.project.dataset_info({
+            **_BASE_CMIP7_DATASET,
+            "outpath": self.tmp,
+        })
+        variable = self.project.variable(
+            "bldep_tavg-u-hxy-u",
+            missing_value=np.float32(1.0e20),
+            chunksizes=(1, 1, 1),
+        )
+        lat_vals = np.linspace(-90, 90, 10)
+        lon_vals = np.linspace(0, 359, 20)
+        axes = [
+            self.project.axis(
+                "time",
+                calendar="360_day",
+                frequency="mon",
+                values=[15.0],
+                bounds=[[0.0, 30.0]],
+                units="days since 2000-01-01",
+            ),
+            self.project.axis(
+                "latitude", values=lat_vals, bounds=_create_bounds(lat_vals, "latitude")
+            ),
+            self.project.axis(
+                "longitude",
+                values=lon_vals,
+                bounds=_create_bounds(lon_vals, "longitude"),
+            ),
+        ]
+        data = np.full((1, 10, 20), 280.0, dtype=np.float32)
+
+        with self.assertRaisesRegex(ValueError, "4 MiB"):
+            cmor.cmorize(dataset, variable, axes, data)
+
     def test_top_level_small_chunks_rejected(self):
         """Top-level chunksizes are validated against CMIP7 chunk size rules."""
         dataset = self.project.dataset_info({

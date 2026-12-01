@@ -11,6 +11,8 @@ file, so renaming them later means updating only one place.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -293,6 +295,50 @@ def test_formula_terms_fall_back_to_variable_terms():
     # Without a_bnds and b_bnds in the dataset, the terms are copied unchanged,
     # and the bounds get no formula/standard_name/units the coordinate lacks.
     assert ds["lev_bnds"].attrs == {"formula_terms": "a: a b: b"}
+
+
+def _table_hybrid_axis(project, name: str) -> Axis:
+    if name.startswith("ocean"):
+        return project.axis(name, values=[-0.5], bounds=[[0.0, -1.0]])
+    return project.axis(name, values=[0.5], bounds=[[1.0, 0.0]])
+
+
+def _table_bounds_formula_terms(axis: Axis) -> str | None:
+    """Run ``set_formula_terms`` on a minimal dataset for *axis*.
+
+    The dataset holds the coordinate, its bounds, and every ``*_bnds``
+    variable named in the table's ``z_bounds_factors``, so the expected terms
+    are all available.
+    """
+
+    out_name = str(axis.out_name or axis.name)
+    bounds_name = f"{out_name}_bnds"
+    ds = xr.Dataset(coords={out_name: ([out_name], [0.5], {"bounds": bounds_name})})
+    ds[bounds_name] = ((out_name, "bnds"), [[1.0, 0.0]])
+    for term in re.findall(r"\w+:\s*(\w+)", str(axis.z_bounds_factors)):
+        if term.endswith("_bnds") and term not in ds:
+            ds[term] = ((out_name, "bnds"), [[1.0, 0.0]])
+    variable = Variable(name="x", dimensions=(axis.name,))
+    _assembly.set_formula_terms(ds, [axis], variable, [])
+    return ds[bounds_name].attrs.get("formula_terms")
+
+
+@pytest.mark.parametrize(
+    "axis_name",
+    [
+        "standard_hybrid_sigma",
+        "alternate_hybrid_sigma",
+        "hybrid_height",
+        "hybrid_sigma_ln_pressure",
+        "ocean_sigma",
+        "ocean_sigma_z",
+        "standard_sigma",
+    ],
+)
+def test_bounds_formula_terms_follow_table(project, axis_name):
+    axis = _table_hybrid_axis(project, axis_name)
+    assert axis.z_bounds_factors
+    assert _table_bounds_formula_terms(axis) == axis.z_bounds_factors
 
 
 def test_bounds_formula_terms_use_z_bounds_factors():

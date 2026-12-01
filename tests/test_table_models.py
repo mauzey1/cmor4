@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 
 import numpy as np
+from netCDF4 import Dataset
 import pytest
 import xarray as xr
+
+import cmor
 from pydantic import ValidationError
 
 from cmor import Axis, DatasetInfo, Grid, Variable, ZFactor
@@ -17,6 +20,7 @@ from cmor._coordinate_tables import (
 )
 
 from cmor._variable_tables import VariableTableDocument
+from dataset_helpers import dataset_info, horizontal_axes, time_axis
 from table_helpers import cmip7_project
 
 
@@ -175,3 +179,33 @@ def test_common_dataset_controls_are_declared_typed_fields() -> None:
     assert info.region == "glb"
     assert "variant_label" not in info.extra
     assert info.to_dict()["variant_label"] == "r2i1p1f1"
+
+
+@pytest.mark.parametrize(
+    ("encoding", "dtype"),
+    [(None, np.float32), ({"tas": {"dtype": "f8"}}, np.float64)],
+)
+def test_missing_value_has_variable_type(tmp_path, encoding, dtype) -> None:
+    project = cmip7_project()
+    info = project.dataset_info(dataset_info(tmp_path))
+    variable = project.variable(
+        "tas_tavg-h2m-hxy-u", table_id="atmos", missing_value=np.float32(1.0e20)
+    )
+
+    path = cmor.cmorize(
+        info,
+        variable,
+        [
+            time_axis(project, values=[15.0], bounds=[[0.0, 30.0]]),
+            *horizontal_axes(project),
+        ],
+        np.ones((1, 2, 2), dtype="f4"),
+        path=tmp_path / "tas.nc",
+        encoding=encoding,
+    )
+
+    with Dataset(path) as output:
+        tas = output.variables["tas"]
+        assert tas.dtype == dtype
+        assert np.asarray(tas.getncattr("_FillValue")).dtype == dtype
+        assert np.asarray(tas.getncattr("missing_value")).dtype == dtype
