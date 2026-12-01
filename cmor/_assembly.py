@@ -694,15 +694,19 @@ def add_zfactor(
 _FORMULA_TERM_RE = re.compile(r"(\w+):\s*(\S+)")
 
 
-def bounds_formula_terms(
-    ds: xr.Dataset, axis: Axis, formula_terms: str, coord_name: str
-) -> str:
+def bounds_formula_terms(ds: xr.Dataset, axis: Axis, formula_terms: str) -> str:
     """Return the ``formula_terms`` for the bounds of a hybrid coordinate.
 
-    The axis's ``z_bounds_factors`` (filled from the coordinate table) is used
-    as given. Each variable it names that the coordinate's own terms don't
-    name, such as ``a_bnds``, must exist. Without it, each term that names a
-    variable with bounds in *ds* points to those bounds.
+    If the axis has ``z_bounds_factors`` (filled from the coordinate table),
+    it is used as given. Each variable it names that *formula_terms* doesn't,
+    such as ``a_bnds``, must be in *ds*. If the axis has no
+    ``z_bounds_factors``, the terms are derived from *formula_terms*: each
+    term whose variable has a bounds variable in *ds* points to it.
+
+    Raises
+    ------
+    ValueError
+        If ``z_bounds_factors`` names a variable that is not in *ds*.
     """
 
     if axis.z_bounds_factors:
@@ -756,9 +760,7 @@ def set_formula_terms(
                 ds[coord_name].attrs.get("bounds") if coord_name in ds.coords else None
             )
             if bounds_name and bounds_name in ds:
-                bnds_formula_terms = bounds_formula_terms(
-                    ds, axis, formula_terms, coord_name
-                )
+                bnds_formula_terms = bounds_formula_terms(ds, axis, formula_terms)
                 bnds_attrs = {}
                 for key in ("formula", "standard_name", "units"):
                     if key in ds[coord_name].attrs:

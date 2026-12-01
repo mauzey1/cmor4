@@ -104,10 +104,11 @@ def _cmip6_project(*extra_tables: str) -> cmor.ProjectTables:
 
 
 def _masso_file_attrs(project: cmor.ProjectTables, outpath: str | Path) -> dict:
-    """Return the global attributes CMOR builds for one masso file.
+    """Return the global attributes CMOR would write to one masso file.
 
-    ``tracking_id`` and ``creation_date`` are generated for each file, so
-    they are read from the file's attributes, not from ``dataset_info()``.
+    No file is written. ``tracking_id`` and ``creation_date`` are generated
+    for each file, so ``dataset_info()`` output doesn't contain them; this
+    builds the attributes the way ``cmorize()`` does.
     """
     info = project.dataset_info(_amip_attrs(outpath))
     variable = project._dataset_for_variable(info, project.variable("masso"))[1]
