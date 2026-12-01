@@ -62,7 +62,10 @@ def cmorize(
         built-in defaults. Missing directories are created unless
         ``create_subdirectories`` is ``False``.
     attrs:
-        Extra global attributes to add to the file.
+        Extra global attributes to add to the file. Output controls such as
+        ``outpath`` and ``tracking_prefix``, and keys that start with ``_``,
+        are not written. ``tracking_id`` and ``creation_date`` are ignored
+        with a warning, because CMOR sets them.
     encoding:
         NetCDF encoding options, keyed by output variable name. For CMIP7,
         CMOR sets chunk sizes automatically; chunk sizes you supply are

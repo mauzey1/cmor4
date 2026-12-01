@@ -134,3 +134,22 @@ def test_dataset_info_round_trip_keeps_no_cmor_owned_values(project, tmp_path):
         again = project.dataset_info(prepared.to_dict())
     for key in CMOR_OWNED_ATTRIBUTES:
         assert key not in again.to_dict()
+
+
+def test_attrs_internal_keys_not_written(project, tmp_path):
+    # Output controls and "_" keys are never global attributes, even in attrs.
+    info = project.dataset_info(dataset_info(tmp_path))
+    attrs = _cmorize(
+        project,
+        info,
+        tmp_path / "a.nc",
+        attrs={
+            "tracking_prefix": "hdl:21.14107",
+            "outpath": "elsewhere",
+            "_private": "x",
+            "comment": "kept",
+        },
+    )
+    for key in ("tracking_prefix", "outpath", "_private"):
+        assert key not in attrs
+    assert attrs["comment"] == "kept"
