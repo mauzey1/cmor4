@@ -99,7 +99,7 @@ class DatasetWriterAppendModeTests(unittest.TestCase):
             xr.testing.assert_identical(equivalent(actual), equivalent(expected))
 
     def test_append_with_scalar_coordinate_matches_cmorize(self) -> None:
-        # tas has a scalar height coordinate (C2).
+        # tas has a scalar height coordinate.
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
             info = self.project.dataset_info(dataset_info(tmp_path))

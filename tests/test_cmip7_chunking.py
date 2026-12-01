@@ -424,7 +424,7 @@ class TestCMIP7ChunkingValidation(unittest.TestCase):
         self.assertEqual(ds["bldep"].encoding["chunksizes"], (100, 120, 180))
 
     def test_compliant_variable_chunksizes_accepted(self):
-        """Variable.chunksizes of at least 4 MiB pass the CMIP7 check (C4)."""
+        """Variable.chunksizes of at least 4 MiB pass the CMIP7 check."""
 
         dataset = self.project.dataset_info({
             **_BASE_CMIP7_DATASET,
