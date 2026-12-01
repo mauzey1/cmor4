@@ -66,12 +66,6 @@ class DatasetWriter:
 
     Attributes
     ----------
-    path : Path or None
-        Output file path, or ``None`` if CMOR builds it from the output path
-        templates. To write another file after
-        ``close(preserve_definition=True)``, set it to a new
-        :class:`~pathlib.Path`. A plain string is not converted and makes
-        :meth:`close` fail.
     staging_root : Path
         Temporary directory that holds the staged data.
     staging_path : Path
@@ -97,7 +91,7 @@ class DatasetWriter:
         if existing not in {"error", "replace", "append"}:
             raise ValueError("existing must be one of 'error', 'replace', or 'append'.")
 
-        self.path = Path(path) if path is not None else None
+        self.path = path
         self.existing = existing
         self.encoding = dict(encoding or {})
         self.attrs = dict(attrs or {})
@@ -147,6 +141,19 @@ class DatasetWriter:
         self._staging = _ZarrStagingStore.create(staging_dir)
         self.staging_root = self._staging.root
         self.staging_path = self._staging.path
+
+    @property
+    def path(self) -> Path | None:
+        """Output file path, or ``None`` if CMOR builds it from the templates.
+
+        To write another file after ``close(preserve_definition=True)``, set
+        it to a new path. A ``str`` is converted to a :class:`~pathlib.Path`.
+        """
+        return self._path
+
+    @path.setter
+    def path(self, value: str | Path | None) -> None:
+        self._path = Path(value) if value is not None else None
 
     def write(
         self,
@@ -253,7 +260,8 @@ class DatasetWriter:
         preserve_definition : bool, default False
             If ``True``, keep the writer open after the file is written so
             you can write another file with the same variable and axes. Set
-            ``writer.path`` to a new path before the next :meth:`write`. See "Write
+            ``writer.path`` to a new path (a ``str`` or
+            :class:`~pathlib.Path`) before the next :meth:`write`. See "Write
             separate segments" in :doc:`/usage/incremental_writing`.
 
         Returns

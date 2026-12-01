@@ -9,7 +9,6 @@ unrelated breakage is reported as a failure, not as the expected one.
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import warnings
 
@@ -177,11 +176,6 @@ def test_writer_block_without_writes_leaves_no_staging(project, tmp_path):
     assert not (tmp_path / "unused.nc").exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AttributeError,
-    reason="assigning a str to DatasetWriter.path breaks close()",
-)
 def test_writer_path_accepts_str(project, tmp_path):
     info = project.dataset_info(dataset_info(tmp_path))
     writer = cmor.DatasetWriter(
@@ -197,8 +191,23 @@ def test_writer_path_accepts_str(project, tmp_path):
     writer.write(_data(), time_values=[45.0], time_bounds=[[30.0, 60.0]])
     path = writer.close()
 
-    assert Path(path) == tmp_path / "s2.nc"
-    assert Path(path).is_file()
+    assert path == tmp_path / "s2.nc"
+    assert path.is_file()
+
+
+def test_writer_path_none_builds_path_from_templates(project, tmp_path):
+    info = project.dataset_info(dataset_info(tmp_path))
+    writer = cmor.DatasetWriter(
+        info,
+        _tas(project),
+        [time_axis(project), *horizontal_axes(project)],
+    )
+    assert writer.path is None
+    writer.write(_data(), time_values=[15.0], time_bounds=[[0.0, 30.0]])
+    path = writer.close()
+
+    assert path.is_file()
+    assert tmp_path in path.parents
 
 
 @pytest.mark.xfail(
