@@ -24,7 +24,7 @@ from pydantic import (
 )
 
 from . import __version__ as _VERSION
-from ._ripf import RIPF_KEYS, index_range_error
+from ._ripf import RIPF_KEYS, index_range_error, render_label
 from ._time import clean_time_units, is_reference_time_units
 
 # ---------------------------------------------------------------------------
@@ -413,13 +413,16 @@ class DatasetMetadata(MetadataModel):
         return cls.model_validate(dict(values))
 
     def variant_label(self) -> str:
-        """Return the explicit or RIPF-derived variant label."""
+        """Return the variant label, or ``""`` if there is none.
+
+        This is the ``variant_label`` you set. Otherwise, when all four RIPF
+        indices are set, it is built from them, and a bare number gets its
+        letter: ``realization_index=3`` with the other indices ``1`` gives
+        ``"r3i1p1f1"``. Otherwise it is ``""``.
+        """
         if self.variant_label_value:
             return self.variant_label_value
-        vals = [getattr(self, key) for key in RIPF_KEYS]
-        if all(v not in (None, "") for v in vals):
-            return "".join(str(v) for v in vals)
-        return "r1i1p1f1"
+        return render_label({key: getattr(self, key) for key in RIPF_KEYS}) or ""
 
     def global_attributes(
         self,
@@ -436,7 +439,9 @@ class DatasetMetadata(MetadataModel):
         }
         for key, val in _variable_global_attributes(variable).items():
             attrs.setdefault(key, val)
-        attrs.setdefault("variant_label", self.variant_label())
+        variant_label = self.variant_label()
+        if variant_label:
+            attrs.setdefault("variant_label", variant_label)
         attrs.update(runtime)
         for key, val in _summary_attributes(attrs, metadata).items():
             attrs.setdefault(key, val)
