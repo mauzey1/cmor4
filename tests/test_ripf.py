@@ -343,3 +343,27 @@ def test_cmip7_creation_date_checked_against_pattern(cmip7):
             DatasetInfo.from_prepared({**_CMIP7_BASE, "creation_date": "garbage"}),
             check_required=False,
         )
+
+
+# ---------------------------------------------------------------------------
+# Letter suffixes
+# ---------------------------------------------------------------------------
+
+
+def test_suffix_decided_by_the_index_rule():
+    cv = ControlledVocabulary({"initialization_index": {"i202001a": "January"}})
+    cv.validate_dataset_info(
+        DatasetInfo(initialization_index="i202001a"), check_required=False
+    )
+    with pytest.raises(ControlledVocabularyError, match="is not allowed"):
+        cv.validate_dataset_info(
+            DatasetInfo(initialization_index="i202001b"), check_required=False
+        )
+
+
+def test_suffix_rejected_without_an_index_rule():
+    cv = ControlledVocabulary({"physics_index": ["p1"]})
+    with pytest.raises(ControlledVocabularyError, match="letter suffix"):
+        cv.validate_dataset_info(
+            DatasetInfo(initialization_index="i202001a"), check_required=False
+        )
