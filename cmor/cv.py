@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 import json
-import re
 import uuid
 import warnings
 from pathlib import Path
 from typing import Any, Mapping
 
 from . import _cv_models
-from ._cv_patterns import matches_choice
-from ._metadata import _RIPF_PREFIXES, CMOR_OWNED_ATTRIBUTES, DatasetMetadata
+from ._metadata import CMOR_OWNED_ATTRIBUTES, DatasetMetadata
 from .exceptions import ControlledVocabularyError
 
 
@@ -196,7 +194,7 @@ class ControlledVocabulary:
             changed.
         """
         normalized_dataset = dataset.to_dict()
-        self._normalize_ripf_indices(normalized_dataset)
+        self._variant_label.normalize(normalized_dataset)
         normalized_dataset.update(
             self._defaults.scalar_defaults_for(normalized_dataset)
         )
@@ -212,30 +210,6 @@ class ControlledVocabulary:
         )
 
         return DatasetMetadata.from_mapping(normalized_dataset)
-
-    def _normalize_ripf_indices(self, dataset: dict[str, Any]) -> None:
-        """Add the ``r``/``i``/``p``/``f`` letter to bare-number indices.
-
-        A bare number (``3``) is replaced by its prefixed form (``"r3"``)
-        only when the CV's patterns accept the prefixed form but not the
-        bare one, so CVs with digit-only patterns (such as CMIP6) are
-        unaffected.
-        """
-
-        for key, prefix in _RIPF_PREFIXES.items():
-            value = dataset.get(key)
-            if value in (None, "") or not re.fullmatch(r"\d+", str(value)):
-                continue
-            rule = self._rules.get(key)
-            if rule is None or not isinstance(rule.matcher, _cv_models.ChoiceMatcher):
-                continue
-            choices = rule.matcher.choices
-            bare = str(value)
-            prefixed = f"{prefix}{bare}"
-            if not any(matches_choice(bare, choice) for choice in choices) and any(
-                matches_choice(prefixed, choice) for choice in choices
-            ):
-                dataset[key] = prefixed
 
     def _add_source_defaults(self, dataset: dict[str, Any]) -> None:
         """Fill attributes supplied by a source_id CV entry."""
@@ -410,7 +384,7 @@ class ControlledVocabulary:
             variant_label does not match the CV-defined pattern.
         """
 
-        error = self._variant_label.validation_error(dataset, self._rules)
+        error = self._variant_label.validation_error(dataset)
         if error is not None:
             raise ControlledVocabularyError(error)
 
@@ -643,7 +617,6 @@ class ControlledVocabulary:
             dataset.get("experiment_id"),
             dataset,
             self._sources,
-            self._variant_label.choices,
         )
         if error is not None:
             raise ControlledVocabularyError(error)
