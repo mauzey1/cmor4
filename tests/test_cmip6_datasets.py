@@ -1323,3 +1323,47 @@ class TestCmip6DatasetRoundtrip(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------------------
+# One-item legacy POSIX patterns
+# ---------------------------------------------------------------------------
+
+
+class TestLegacyPatternValidation(unittest.TestCase):
+    """CMIP6's one-item POSIX patterns are checked when a value is present."""
+
+    def setUp(self) -> None:
+        _require_cmip6_tables(self)
+        self.project = _cmip6_project()
+
+    def _info(self, **overrides: Any) -> cmor.DatasetInfo:
+        with tempfile.TemporaryDirectory() as tmp:
+            return self.project.dataset_info(_amip_attrs(tmp, **overrides))
+
+    def test_conventions_and_license_accepted(self) -> None:
+        info = self._info(Conventions="CF-1.7 CMIP-6.2")
+        self.assertEqual(info.to_dict()["Conventions"], "CF-1.7 CMIP-6.2")
+
+    def test_wrong_conventions_rejected(self) -> None:
+        with self.assertRaisesRegex(cmor.ControlledVocabularyError, "Conventions="):
+            self._info(Conventions="CF-1.12")
+
+    def test_wrong_license_rejected(self) -> None:
+        with self.assertRaisesRegex(cmor.ControlledVocabularyError, "license="):
+            self._info(license="CC-BY-4.0")
+
+    def test_malformed_data_specs_version_rejected(self) -> None:
+        with self.assertRaisesRegex(
+            cmor.ControlledVocabularyError, "data_specs_version="
+        ):
+            self._info(data_specs_version="1.0")
+
+    def test_missing_license_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            attrs = _amip_attrs(tmp)
+            del attrs["license"]
+            info = self.project.dataset_info(attrs)
+        # Prepares the dataset for one variable and runs every check.
+        with self.assertRaisesRegex(cmor.ControlledVocabularyError, "missing: license"):
+            self.project._dataset_for_variable(info, self.project.variable("masso"))

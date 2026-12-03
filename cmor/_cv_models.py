@@ -160,14 +160,6 @@ class AttributeRule(_CVModel):
         return ()
 
     @property
-    def skips_generic_validation(self) -> bool:
-        """Whether this rule contains a legacy POSIX regex best handled elsewhere."""
-
-        return isinstance(self.matcher, ChoiceMatcher) and looks_like_posix_regex_list(
-            list(self.matcher.choices)
-        )
-
-    @property
     def is_choice_constraint(self) -> bool:
         """Whether the definition is a non-empty list of choices or patterns."""
 

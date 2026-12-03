@@ -292,3 +292,54 @@ def test_variant_label_built_without_project_tables():
 
 def _tas() -> Variable:
     return Variable(name="tas", dimensions=("time",), units="K")
+
+
+# ---------------------------------------------------------------------------
+# One-item legacy patterns are checked
+# ---------------------------------------------------------------------------
+
+
+def _without_indices(values: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in values.items() if not key.endswith("_index")}
+
+
+def test_cmip7_requires_indices_without_label(cmip7):
+    with pytest.raises(
+        ControlledVocabularyError,
+        match="missing: .*forcing_index.*physics_index.*realization_index",
+    ):
+        cmip7.cv.validate_dataset_info(
+            cmip7.dataset_info(_without_indices(_CMIP7_BASE))
+        )
+
+
+def test_cmip7_label_supplies_required_indices(cmip7):
+    info = cmip7.dataset_info({
+        **_without_indices(_CMIP7_BASE),
+        "variant_label": "r1i1p1f1",
+    })
+    attrs = info.global_attributes(cmip7.variable("tas_tavg-h2m-hxy-u"))
+    assert attrs["realization_index"] == "r1"
+    assert attrs["physics_index"] == "p1"
+    assert attrs["forcing_index"] == "f1"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"realization_index": "1x"},
+        {"physics_index": "q1"},
+        {"forcing_index": "f1a"},
+    ],
+)
+def test_cmip7_index_checked_against_pattern(cmip7, overrides):
+    with pytest.raises(ControlledVocabularyError):
+        _cmip7_info(cmip7, **overrides)
+
+
+def test_cmip7_creation_date_checked_against_pattern(cmip7):
+    with pytest.raises(ControlledVocabularyError, match="creation_date='garbage'"):
+        cmip7.cv.validate_dataset_info(
+            DatasetInfo.from_prepared({**_CMIP7_BASE, "creation_date": "garbage"}),
+            check_required=False,
+        )
