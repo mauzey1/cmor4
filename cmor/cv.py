@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from . import _cv_models
+from ._cv_patterns import matches_choice
 from ._metadata import _RIPF_PREFIXES, CMOR_OWNED_ATTRIBUTES, DatasetMetadata
 from .exceptions import ControlledVocabularyError
 
@@ -231,10 +232,8 @@ class ControlledVocabulary:
             choices = rule.matcher.choices
             bare = str(value)
             prefixed = f"{prefix}{bare}"
-            if not any(
-                _cv_models._choice_accepts(bare, choice) for choice in choices
-            ) and any(
-                _cv_models._choice_accepts(prefixed, choice) for choice in choices
+            if not any(matches_choice(bare, choice) for choice in choices) and any(
+                matches_choice(prefixed, choice) for choice in choices
             ):
                 dataset[key] = prefixed
 
