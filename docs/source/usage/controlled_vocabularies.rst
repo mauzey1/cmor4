@@ -50,8 +50,8 @@ that are absent or ``None``. The
 Defaults are applied in this order:
 
 1. required RIPF indices you left out are taken from ``variant_label``,
-   and bare-number indices get their letter, if the CV's patterns require
-   it (see :ref:`cv-variant-label`);
+   and each index gets or loses its letter to match the CV's patterns
+   (see :ref:`cv-variant-label`);
 2. scalar CV values;
 3. ``source_id`` record values;
 4. ``institution`` from ``institution_id``;
@@ -544,8 +544,11 @@ attribute, even if you pass it in ``attrs``.
 
 Each of ``realization_index``, ``initialization_index``, ``physics_index``
 and ``forcing_index`` must be a positive integer, written with the digits
-0-9. You can give it as a number (``3``) or with its letter (``r3``). If the CV's patterns require
-the letter, CMOR adds it, so the file has ``realization_index = "r3"``.
+0-9. You can give it as a number (``3``) or with its letter (``r3``). If the
+CV's patterns require the letter, CMOR adds it, so the file has
+``realization_index = "r3"``. If they require a bare number, as CMIP6's do,
+CMOR removes it, so ``r3`` is written as ``"3"``. An index with a letter
+suffix (``i202001a``) always keeps its letter.
 If the CV requires ``variant_label`` and all four indices are present,
 CMOR builds the label from them (``r3i1p1f1``).
 

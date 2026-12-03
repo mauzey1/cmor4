@@ -27,13 +27,11 @@ from ._cv_patterns import (
 )
 from ._ripf import (
     RIPF_KEYS,
-    RIPF_PREFIXES,
     VARIANT_LABEL_RE,
     ParsedIndex,
     format_index,
     has_letter_suffix,
     index_range_error,
-    is_bare_number,
     is_placeholder,
     parse_index,
     parse_label,
@@ -799,30 +797,35 @@ class VariantLabelComponent(_CVModel):
         )
 
     def normalize(self, dataset: dict[str, Any]) -> None:
-        """Fill in and normalize the RIPF indices in *dataset*.
+        """Fill in the RIPF indices in *dataset* and match them to the CV.
 
         - A required index that is missing is taken from ``variant_label``,
           if the label is in RIPF form.
-        - A bare number (``3``) is replaced by its prefixed form (``"r3"``)
-          only when the CV's patterns accept the prefixed form but not the
-          bare one, so CVs with digit-only patterns (such as CMIP6) are
-          unaffected.
+        - An index the CV's list doesn't accept as given is rewritten with
+          or without its letter, if the list accepts that form. So ``3``
+          becomes ``"r3"`` when the CV requires the letter (CMIP7), and
+          ``"r3"`` becomes ``"3"`` when it requires a bare number (CMIP6).
+          A value with a letter suffix keeps its letter.
         """
 
         self._derive_indices(dataset)
-        for key, prefix in RIPF_PREFIXES.items():
-            value = dataset.get(key)
-            if value in (None, "") or not is_bare_number(str(value)):
-                continue
-            choices = self._index_choices(key)
-            if choices is None:
-                continue
-            bare = str(value)
-            prefixed = f"{prefix}{bare}"
-            if not choices.accepts(bare, dataset) and choices.accepts(
-                prefixed, dataset
-            ):
-                dataset[key] = prefixed
+        for key in RIPF_KEYS:
+            normalized = self._normalized_index(key, dataset)
+            if normalized is not None:
+                dataset[key] = normalized
+
+    def _normalized_index(self, key: str, dataset: Mapping[str, Any]) -> str | None:
+        """Return the CV's form of the index *key*, or ``None`` to keep it."""
+
+        value = dataset.get(key)
+        choices = self._index_choices(key)
+        if value in (None, "") or choices is None:
+            return None
+        parsed = parse_index(key, value)
+        if parsed is None or choices.accepts(str(value), dataset):
+            return None
+        converted = format_index(key, parsed, prefixed=parsed.prefix is None)
+        return converted if choices.accepts(converted, dataset) else None
 
     def _derive_indices(self, dataset: dict[str, Any]) -> None:
         missing = [
