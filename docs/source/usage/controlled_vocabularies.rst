@@ -542,8 +542,8 @@ attribute, even if you pass it in ``attrs``.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Each of ``realization_index``, ``initialization_index``, ``physics_index``
-and ``forcing_index`` must be a positive integer. You can give it as a
-number (``3``) or with its letter (``r3``). If the CV's patterns require
+and ``forcing_index`` must be a positive integer, written with the digits
+0-9. You can give it as a number (``3``) or with its letter (``r3``). If the CV's patterns require
 the letter, CMOR adds it, so the file has ``realization_index = "r3"``.
 If the CV requires ``variant_label`` and all four indices are present,
 CMOR builds the label from them (``r3i1p1f1``).
