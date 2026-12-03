@@ -556,15 +556,19 @@ class TestVariantLabelValidation(unittest.TestCase):
     def test_valid_ripf_integers_produce_variant_label(self) -> None:
         """A variant_label in the CMIP6 format ``r9i1p1f3`` is accepted.
 
-        CMIP6 uses the combined ``variant_label`` attribute (e.g. ``r9i1p1f3``)
-        rather than separate RIPF index attributes.  Individual index attributes
-        like ``realization_index`` are validated against CMIP6's POSIX regex
-        (which requires plain digits, not the CMIP7-prefixed ``r9`` style).
-        Supplying the complete ``variant_label`` directly is the recommended
-        CMIP6 usage.
+        CMIP6 index attributes such as ``realization_index`` are plain
+        digits, not the CMIP7-prefixed ``r9`` style. The label must agree
+        with the indices supplied with it.
         """
         with tempfile.TemporaryDirectory() as tmp:
-            info = self.project.dataset_info(_amip_attrs(tmp, variant_label="r9i1p1f3"))
+            info = self.project.dataset_info(
+                _amip_attrs(
+                    tmp,
+                    variant_label="r9i1p1f3",
+                    realization_index="9",
+                    forcing_index="3",
+                )
+            )
             variant_label = info.to_dict().get("variant_label", "")
             self.assertEqual(variant_label, "r9i1p1f3")
             self.assertRegex(variant_label, r"r\d+i\d+p\d+f\d+")
