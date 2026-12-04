@@ -603,7 +603,12 @@ parent and ``amip`` does not:
     experiment record;
   * ``parent_source_id`` must be in the ``source_id`` catalog;
   * ``parent_mip_era`` must equal ``mip_era``;
-  * ``parent_time_units`` must look like ``days since YYYY-MM-DD``;
+  * ``parent_time_units`` must start with ``days since YYYY-MM-DD``, as
+    CMOR3 requires (a time may follow, as in ``days since 1850-01-01
+    00:00:00``). It is checked and written after the case and spacing are
+    cleaned as for time axis units (see :doc:`time_coordinates`), so
+    ``Days  since 1850-01-01`` is accepted and written as ``days since
+    1850-01-01``;
   * ``parent_variant_label`` must look like ``r1i1p1f1`` or match one of
     the CV's ``variant_label`` patterns;
   * both branch times must be numbers.

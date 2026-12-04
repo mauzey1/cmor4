@@ -706,6 +706,23 @@ class TestParentExperimentValidation(unittest.TestCase):
             info = self.project.dataset_info(_ssp434_attrs(tmp))
             self.assertIsNotNone(info)
 
+    def test_parent_time_units_stored_like_time_axis_units(self) -> None:
+        """Spacing and case in parent_time_units are cleaned before writing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            info = self.project.dataset_info(
+                _ssp434_attrs(tmp, parent_time_units="Days  since\t1850-01-01")
+            )
+            self.assertEqual(info.parent_time_units, "days since 1850-01-01")
+
+    def test_parent_time_units_in_hours_rejected(self) -> None:
+        """CMIP6 requires parent_time_units in days."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(cmor.ControlledVocabularyError) as ctx:
+                self.project.dataset_info(
+                    _ssp434_attrs(tmp, parent_time_units="hours since 1850-01-01")
+                )
+            self.assertIn("parent_time_units", str(ctx.exception))
+
 
 # ---------------------------------------------------------------------------
 # 7. Sub-experiment validation
@@ -997,9 +1014,9 @@ class TestOutputAttributes(unittest.TestCase):
             variable = self.project.variable("masso")
             time_axis = self.project.axis(
                 "time",
-                values=[0.5, 1.5, 2.5],
-                bounds=[[0.0, 1.0], [1.0, 2.0], [2.0, 3.0]],
-                units="months since 2000-01-01",
+                values=[15.0, 45.0, 75.0],
+                bounds=[[0.0, 30.0], [30.0, 60.0], [60.0, 90.0]],
+                units="days since 2000-01-01",
             )
             data = np.random.random(3) * 1e18
             ds = open_created_dataset(info, variable, [time_axis], data)
@@ -1184,9 +1201,15 @@ class TestCmip6DatasetRoundtrip(unittest.TestCase):
     def _time_axis(self) -> cmor.Axis:
         return self.project.axis(
             "time",
-            values=[0.5, 1.5, 2.5, 3.5, 4.5],
-            bounds=[[0.0, 1.0], [1.0, 2.0], [2.0, 3.0], [3.0, 4.0], [4.0, 5.0]],
-            units="months since 2010-01-01",
+            values=[15.0, 45.0, 75.0, 105.0, 135.0],
+            bounds=[
+                [0.0, 30.0],
+                [30.0, 60.0],
+                [60.0, 90.0],
+                [90.0, 120.0],
+                [120.0, 150.0],
+            ],
+            units="days since 2010-01-01",
         )
 
     def test_masso_cmorize_produces_valid_dataset(self) -> None:

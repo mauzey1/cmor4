@@ -36,6 +36,37 @@ the dataset metadata raises an error when the file is written. A project's CV
 can still require other calendar-related global attributes; see
 :doc:`controlled_vocabularies`.
 
+Time units
+----------
+
+Give time units as ``<unit> since <date>``, as in the example above.
+When CMOR writes them:
+
+* the words up to ``since`` are written in lowercase, and spaces and tabs
+  are trimmed from the ends and reduced to one space between words, so
+  ``"Days  Since 1850-01-01"`` is written as ``"days since 1850-01-01"``.
+  The reference date and any time after it are kept as given;
+* when the coordinate table sets the unit, as the ``days since ?`` entries
+  in the bundled tables do, the values and bounds are converted to that
+  unit and the reference date is kept, as CMOR3 does. Values in
+  ``"hours since 1850-01-01"`` are written in ``"days since 1850-01-01"``.
+
+The conversion uses the axis calendar. Seconds, minutes, hours, and days
+can be converted in any calendar, and ``months since`` only in the
+``360_day`` calendar. Units that cannot be converted, such as ``months
+since`` in the ``noleap`` calendar, raise ``AxisValidationError`` when the
+axis is created. Give the values in days instead.
+
+Values passed to ``DatasetWriter.write()`` are in the units the time axis
+was created with, and are converted the same way.
+
+Axes created without project tables, such as the :class:`~cmor.Axis`
+objects in the forecast example below, keep their unit; only the case and
+spacing are cleaned.
+
+The case and spacing of the ``parent_time_units`` dataset attribute are
+cleaned in the same way.
+
 Forecast reference time
 -----------------------
 

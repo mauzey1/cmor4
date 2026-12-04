@@ -21,7 +21,8 @@ from ._table_common import (
     NamedDocument,
 )
 from ._table_common import units_are_convertible as _units_convertible
-from .axis import Axis
+from ._time import is_reference_time_units
+from .axis import Axis, in_table_time_units
 from .exceptions import TableValidationError
 from .grid import Grid, validate_grid_dimensions
 from .zfactor import ZFactor
@@ -392,6 +393,14 @@ class CoordinateTable:
 
         data = self._build_data(request.model_dump(exclude_none=True))
         return Axis.model_validate(data)
+
+    def in_table_units(self, axis: Axis) -> Axis:
+        """Return *axis* with its time values in the coordinate table's units."""
+
+        if axis.grid_table_entry or not is_reference_time_units(axis.units):
+            return axis
+        entry = self.resolve_coord(axis)
+        return in_table_time_units(axis, entry.units if entry is not None else None)
 
     def validate_metadata(self, axis: Axis) -> None:
         # Check if this is a grid coordinate (auxiliary lat/lon)

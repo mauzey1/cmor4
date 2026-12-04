@@ -128,6 +128,10 @@ class DatasetWriter:
             )
         self._time_dim = time_dims[0]
         self._time_dim_index = self._ctx.dims.index(self._time_dim)
+        # Time values passed to write() are in the units the time axis was
+        # created with; each chunk is converted to the table's units when it
+        # is validated, like the axis itself.
+        self._input_time_units = input_time_axis.units
         self._initial_time_values = input_time_axis.values_array()
         self._initial_time_bounds = (
             bounds_as_pairs(
@@ -175,8 +179,9 @@ class DatasetWriter:
             Data for this chunk. The time dimension may have any length; the
             other dimensions must match the variable.
         time_values : array-like, optional
-            Time values for this chunk. Omit them if the time axis already
-            has values; the writer then uses the next values from it.
+            Time values for this chunk, in the units the time axis was
+            created with. Omit them if the time axis already has values;
+            the writer then uses the next values from it.
         time_bounds : array-like, optional
             Time bounds for this chunk, in either of these forms:
 
@@ -437,6 +442,7 @@ class DatasetWriter:
         axes = list(self._ctx.axes)
         updates: dict[str, Any] = {
             "values": time_values.tolist(),
+            "units": self._input_time_units,
         }
         if time_bounds is not None:
             updates["bounds"] = time_bounds.tolist()
