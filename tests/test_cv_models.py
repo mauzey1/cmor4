@@ -685,6 +685,22 @@ _VALID_PARENT = {
         ({"parent_source_id": None}, "parent_source_id is required."),
         ({"parent_mip_era": None}, "parent_mip_era is required."),
         ({"parent_time_units": ""}, "parent_time_units is required."),
+        *(
+            (
+                {"parent_time_units": units},
+                f"parent_time_units={units!r} is invalid.",
+            )
+            for units in (
+                "days  since 1850-01-01",
+                "days\t\tsince 1850-01-01",
+                "days\u00a0since 1850-01-01",
+                " days since 1850-01-01",
+                "Days since 1850-01-01",
+                "hours since 1850-01-01",
+                "days since 185-01-01",
+                "days since ١850-01-01",
+            )
+        ),
         ({"branch_time_in_child": None}, "branch_time_in_child is required."),
     ],
 )
@@ -696,6 +712,26 @@ def test_parent_validation_error_messages(update, message):
     )
 
     assert error == message
+
+
+@pytest.mark.parametrize(
+    "units",
+    [
+        "days since 1850-01-01",
+        "days since 1850-1-1",
+        "days since 1850-01-01 00:00:00",
+        "days since 1850-01-01T00:00:00Z",
+        "days\tsince 1850-01-01",
+    ],
+)
+def test_parent_time_units_accepted(units):
+    sources = SourceComponent.from_definition({"MODEL-A": {}})
+
+    error = _parent_experiments().parent_validation_error(
+        "historical", {**_VALID_PARENT, "parent_time_units": units}, sources
+    )
+
+    assert error is None
 
 
 def test_invalid_regexes_fall_back_without_raising():

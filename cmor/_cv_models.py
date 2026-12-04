@@ -658,10 +658,7 @@ class ExperimentComponent(_CVModel):
         for key in ("parent_mip_era", "parent_time_units", "parent_variant_label"):
             if metadata.get(key) in (None, ""):
                 return f"{key} is required."
-        if not re.fullmatch(
-            r"days\s+since\s+\d{4}-\d{1,2}-\d{1,2}.*",
-            str(metadata.get("parent_time_units")),
-        ):
+        if not _PARENT_TIME_UNITS_RE.match(str(metadata.get("parent_time_units"))):
             parent_time_units = metadata.get("parent_time_units")
             return f"parent_time_units={parent_time_units!r} is invalid."
         if not variant_label_matches(
@@ -680,6 +677,14 @@ class ExperimentComponent(_CVModel):
             except (TypeError, ValueError):
                 return f"{key}={value!r} must be numeric."
         return None
+
+
+# "days since YYYY-MM-DD" with one whitespace character between the words,
+# followed by anything (a time, for example), as CMOR3 requires. Digits are
+# ASCII only.
+_PARENT_TIME_UNITS_RE = re.compile(
+    r"days\ssince\s[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}", re.ASCII
+)
 
 
 class InstitutionComponent(_CVModel):
