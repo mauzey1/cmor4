@@ -739,14 +739,14 @@ def test_parent_time_units_stored_like_time_axis_units(units):
 
 
 def test_invalid_regexes_fall_back_without_raising():
-    from cmor._cv_models import _choice_accepts, _pattern_matches
+    from cmor._cv_patterns import matches_choice, matches_component
 
-    # Both try a literal match; on an invalid regex, _choice_accepts then
-    # rejects and _pattern_matches falls back to string equality.
-    assert _choice_accepts("(", "(") is True
-    assert _choice_accepts("a", "(") is False
-    assert _pattern_matches("(", "(") is True
-    assert _pattern_matches("x", "(") is False
+    # Both try a literal match; on an invalid regex, matches_choice then
+    # rejects and matches_component falls back to string equality.
+    assert matches_choice("(", "(") is True
+    assert matches_choice("a", "(") is False
+    assert matches_component("(", "(") is True
+    assert matches_component("x", "(") is False
 
 
 @pytest.mark.parametrize(

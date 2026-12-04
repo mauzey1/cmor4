@@ -19,6 +19,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ._cv_patterns import (
+    REGEX_META_RE,
+    looks_like_posix_regex_list,
+    matches_choice,
+    matches_component,
+)
 from ._metadata import _RIPF_PREFIXES, ripf_index_error
 from ._time import clean_time_units
 from ._templates import is_unresolved_template, render_template
@@ -66,7 +72,7 @@ class ChoiceMatcher(_CVModel):
     def accepts(self, value: Any, metadata: Mapping[str, Any]) -> bool:
         del metadata
         candidate = str(value)
-        return any(_choice_accepts(candidate, choice) for choice in self.choices)
+        return any(matches_choice(candidate, choice) for choice in self.choices)
 
 
 class LookupMatcher(_CVModel):
@@ -146,7 +152,7 @@ class AttributeRule(_CVModel):
     def skips_generic_validation(self) -> bool:
         """Whether this rule contains a legacy POSIX regex best handled elsewhere."""
 
-        return isinstance(self.matcher, ChoiceMatcher) and _looks_like_posix_regex_list(
+        return isinstance(self.matcher, ChoiceMatcher) and looks_like_posix_regex_list(
             list(self.matcher.choices)
         )
 
@@ -165,25 +171,6 @@ class AttributeRule(_CVModel):
             and len(self.matcher.keys) == 1
             and self.name in self.matcher.keys
         )
-
-
-def _choice_accepts(value: str, choice: str) -> bool:
-    """Match a list item literally first and as a translated POSIX regex second."""
-
-    if value == choice:
-        return True
-    pattern = (
-        choice
-        .replace("[[:digit:]]", r"\d")
-        .replace("[[:space:]]", r"\s")
-        .replace("[[:alpha:]]", r"[A-Za-z]")
-        .replace("\\{", "{")
-        .replace("\\}", "}")
-    )
-    try:
-        return re.fullmatch(pattern, value) is not None
-    except re.error:
-        return False
 
 
 def _single_default(value: Any) -> Any:
@@ -209,9 +196,9 @@ def _definition_default(definition: Any) -> ScalarValue | None:
         default: Any = keys[0] if len(keys) == 1 else None
     else:
         default = _single_default(definition)
-    if _looks_like_posix_regex_list(definition):
+    if looks_like_posix_regex_list(definition):
         return None
-    if isinstance(default, str) and re.search(r"[\\^$\[\]{,}()|]", default):
+    if isinstance(default, str) and REGEX_META_RE.search(default):
         return None
     return default if isinstance(default, (str, int, float, bool)) else None
 
@@ -221,24 +208,10 @@ def _conventions_default(definition: Any) -> str:
         return "CF-1.12"
     if isinstance(definition, list) and definition:
         candidate = str(definition[-1])
-        return (
-            "CF-1.7 CMIP-6.2"
-            if re.search(r"[\\^$\[\]{,}()|]", candidate)
-            else candidate
-        )
+        return "CF-1.7 CMIP-6.2" if REGEX_META_RE.search(candidate) else candidate
     if isinstance(definition, str) and definition:
         return definition
     return "CF-1.12"
-
-
-def _looks_like_posix_regex_list(value: Any) -> bool:
-    if not isinstance(value, list) or len(value) != 1 or not isinstance(value[0], str):
-        return False
-    item = value[0]
-    return any(
-        indicator in item
-        for indicator in ("\\{", "[[:digit:]]", "[[:space:]]", "[[:alpha:]]")
-    ) or bool(re.match(r"^\^.*\.\*", item))
 
 
 def _values(value: Any) -> tuple[Any, ...]:
@@ -247,24 +220,6 @@ def _values(value: Any) -> tuple[Any, ...]:
     if isinstance(value, list):
         return tuple(item for item in value if item not in (None, ""))
     return (value,)
-
-
-def _pattern_matches(value: str, pattern: Any) -> bool:
-    """
-    Check if a string matches the pattern in POSIX Extended Regular Expression format
-    """
-    pattern_text = (
-        str(pattern)
-        .replace("[[:digit:]]", r"\d")
-        .replace("[[:space:]]", r"\s")
-        .replace("[[:alpha:]]", r"[A-Za-z]")
-        .replace("\\{", "{")
-        .replace("\\}", "}")
-    )
-    try:
-        return re.search(pattern_text, value) is not None
-    except re.error:
-        return value == str(pattern)
 
 
 class SourceTypeComponent(_CVModel):
@@ -312,14 +267,14 @@ class SourceTypeComponent(_CVModel):
 
         source_type_text = str(source_type)
         for expected in required:
-            if not _pattern_matches(source_type_text, expected):
+            if not matches_component(source_type_text, expected):
                 return (
                     f"source_type={source_type!r} is missing required "
                     f"source type {expected!r}."
                 )
         allowed = (*required, *additional)
         for token in source_type_text.split():
-            if not any(_pattern_matches(token, item) for item in allowed):
+            if not any(matches_component(token, item) for item in allowed):
                 context = (
                     f" by experiment_id={experiment_id!r}"
                     if experiment_id not in (None, "")
@@ -793,7 +748,7 @@ def variant_label_matches(label: str, patterns: ChoiceMatcher | None) -> bool:
     if re.fullmatch(r"r\d+i\d+p\d+f\d+", label):
         return True
     return patterns is not None and any(
-        _choice_accepts(label, choice) for choice in patterns.choices
+        matches_choice(label, choice) for choice in patterns.choices
     )
 
 
