@@ -250,3 +250,143 @@ def test_reference_calendar_inherited_only_during_preparation(project):
         cmor.DatasetInfo(), project.variable("sample"), [time, explicit]
     )
     assert ctx.axes[1].calendar == "noleap"
+
+
+@pytest.fixture
+def days_project(tmp_path):
+    """A project whose time entry, like the bundled tables, is ``days since ?``."""
+    return _build_project(
+        tmp_path,
+        cv={"CV": {"frequency": {"mon": {"approx_interval": 30}}}},
+        variable_entries={
+            "sample": {"dimensions": ["time"], "units": "K", "frequency": "mon"}
+        },
+        coordinate_entries={
+            "time": {"axis": "T", "standard_name": "time", "units": "days since ?"}
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "units",
+    [
+        "days  since 2001-01-01",
+        "days\tsince 2001-01-01",
+        " days since 2001-01-01 ",
+        "Days Since 2001-01-01",
+        "DAYS SINCE\t\t2001-01-01",
+    ],
+)
+def test_time_units_written_lowercase_with_single_spaces(days_project, units):
+    axis = days_project.axis(
+        "time", values=[15.0], bounds=[[0.0, 30.0]], units=units, calendar="360_day"
+    )
+    assert axis.units == "days since 2001-01-01"
+
+
+def test_reference_date_and_time_kept_as_given():
+    axis = cmor.Axis(name="time", units="Hours Since 2001-1-1T00:00:00Z")
+    assert axis.units == "hours since 2001-1-1T00:00:00Z"
+
+
+def test_units_without_since_are_not_changed():
+    assert cmor.Axis(name="lat", units="Degrees_North").units == "Degrees_North"
+
+
+@pytest.mark.parametrize(
+    "units, values, bounds",
+    [
+        ("hours since 2001-01-01", [360.0, 1080.0], [[0.0, 720.0], [720.0, 1440.0]]),
+        ("minutes since 2001-01-01", [21600.0, 64800.0], [[0, 43200], [43200, 86400]]),
+        ("days since 2001-01-01", [15.0, 45.0], [[0.0, 30.0], [30.0, 60.0]]),
+        ("months since 2001-01-01", [0.5, 1.5], [[0.0, 1.0], [1.0, 2.0]]),
+    ],
+)
+def test_time_values_written_in_table_units(
+    days_project, tmp_path, units, values, bounds
+):
+    axis = days_project.axis(
+        "time", values=values, bounds=bounds, units=units, calendar="360_day"
+    )
+    path = cmor.cmorize(
+        days_project.dataset_info({}),
+        days_project.variable("sample"),
+        [axis],
+        np.ones(2),
+        path=tmp_path / "converted.nc",
+    )
+    with xr.open_dataset(path, decode_times=False) as ds:
+        assert ds.time.attrs["units"] == "days since 2001-01-01"
+        np.testing.assert_allclose(ds.time.values, [15.0, 45.0])
+        np.testing.assert_allclose(ds.time_bnds.values, [[0, 30], [30, 60]])
+
+
+def test_reference_date_kept_when_converting(days_project, tmp_path):
+    axis = days_project.axis(
+        "time",
+        values=[24.0 * 15],
+        bounds=[[0.0, 24.0 * 30]],
+        units="hours since 1850-01-01 12:00:00",
+        calendar="noleap",
+    )
+    path = cmor.cmorize(
+        days_project.dataset_info({}),
+        days_project.variable("sample"),
+        [axis],
+        np.ones(1),
+        path=tmp_path / "reference.nc",
+    )
+    with xr.open_dataset(path, decode_times=False) as ds:
+        assert ds.time.attrs["units"] == "days since 1850-01-01 12:00:00"
+        np.testing.assert_allclose(ds.time.values, [15.0])
+
+
+@pytest.mark.parametrize(
+    "units, calendar",
+    [
+        ("months since 2001-01-01", "noleap"),
+        ("months since 2001-01-01", "standard"),
+        ("years since 2001-01-01", "360_day"),
+    ],
+)
+def test_time_units_that_cannot_be_converted_are_rejected(
+    days_project, units, calendar
+):
+    with pytest.raises(cmor.AxisValidationError, match="cannot be converted"):
+        days_project.axis("time", units=units, calendar=calendar, frequency="mon")
+
+
+def test_writer_chunks_use_the_axis_units(days_project, tmp_path):
+    axis = days_project.axis("time", units="hours since 2001-01-01", calendar="360_day")
+    path = tmp_path / "chunks.nc"
+    with cmor.DatasetWriter(
+        days_project.dataset_info({}), days_project.variable("sample"), [axis], path
+    ) as writer:
+        writer.write(np.ones(1), time_values=[360.0], time_bounds=[[0.0, 720.0]])
+        writer.write(np.ones(1), time_values=[1080.0], time_bounds=[[720.0, 1440.0]])
+    with xr.open_dataset(path, decode_times=False) as ds:
+        assert ds.time.attrs["units"] == "days since 2001-01-01"
+        np.testing.assert_allclose(ds.time.values, [15.0, 45.0])
+        np.testing.assert_allclose(ds.time_bnds.values, [[0, 30], [30, 60]])
+
+
+def test_axes_without_tables_keep_their_units(tmp_path):
+    axis = cmor.Axis(
+        name="time",
+        standard_name="time",
+        axis="T",
+        values=[0.0, 6.0],
+        units="Hours since 2020-01-01",
+        calendar="standard",
+        frequency="6hr",
+    )
+    path = cmor.cmorize(
+        cmor.DatasetInfo(),
+        cmor.Variable(name="tas", dimensions=("time",), units="K"),
+        [axis],
+        np.ones(2),
+        path=tmp_path / "plain.nc",
+    )
+    with xr.open_dataset(path, decode_times=False) as ds:
+        assert ds.time.attrs["units"] == "hours since 2020-01-01"
+        np.testing.assert_allclose(ds.time.values, [0.0, 6.0])

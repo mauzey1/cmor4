@@ -89,6 +89,74 @@ def elapsed_seconds(start: Any, end: Any) -> float | None:
     return float(days * 86400.0 + seconds + microseconds / 1.0e6)
 
 
+_SPACE_RE = re.compile(r"\s+", re.ASCII)
+_SINCE_RE = re.compile(r"(.*?\bsince)\b(.*)", re.IGNORECASE)
+
+
+def is_reference_time_units(units: Any) -> bool:
+    """Return whether *units* has the ``<unit> since <date>`` form."""
+
+    return isinstance(units, str) and _SINCE_RE.match(units) is not None
+
+
+def clean_time_units(units: str) -> str:
+    """Return reference-time units in the form CMOR writes them.
+
+    Whitespace is trimmed and each run of it becomes one space, and the
+    words up to ``since`` are lowercased. The reference date and time after
+    ``since`` are kept as given. Units without ``since`` are returned
+    unchanged.
+    """
+
+    match = _SINCE_RE.match(_SPACE_RE.sub(" ", units).strip())
+    if match is None:
+        return units
+    return match.group(1).lower() + match.group(2)
+
+
+def table_time_units(units: str, table_units: str) -> str:
+    """Return the units that time values given in *units* are written in.
+
+    A table value such as ``"days since ?"`` sets the unit and leaves the
+    reference date open, so the result keeps the reference date from
+    *units* (``"hours since 2000-01-01"`` gives ``"days since 2000-01-01"``).
+    A fully specified table value is returned as it is.
+    """
+
+    table_match = _SINCE_RE.match(clean_time_units(table_units))
+    user_match = _SINCE_RE.match(clean_time_units(units))
+    if table_match is None or user_match is None:
+        return units
+    if table_match.group(2).strip() != "?":
+        return clean_time_units(table_units)
+    table_unit = table_match.group(1)[: -len("since")]
+    return f"{table_unit}since{user_match.group(2)}"
+
+
+def convert_time_values(
+    values: np.ndarray, units: str, target_units: str, calendar: str
+) -> np.ndarray:
+    """Convert time values from *units* to *target_units* in *calendar*.
+
+    The values are decoded to dates and encoded again, so the conversion is
+    exact for the calendar. Raises ``ValueError`` when cftime cannot decode
+    the units, such as ``months since`` in any calendar but ``360_day``.
+    """
+
+    try:
+        dates = cftime.num2date(
+            np.asarray(values, dtype="f8"),
+            normalize_time_units(units),
+            calendar=calendar,
+        )
+        converted = cftime.date2num(
+            dates, normalize_time_units(target_units), calendar=calendar
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError(str(exc)) from exc
+    return np.asarray(converted, dtype="f8")
+
+
 def normalize_time_units(units: str) -> str:
     match = re.match(
         r"^(\w+) since (\d{1,4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?(.*)$",

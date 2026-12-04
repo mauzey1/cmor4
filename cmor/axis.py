@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Sequence
 
 import cftime
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ._metadata import (
     AxisStr,
@@ -20,6 +20,12 @@ from ._metadata import (
 )
 from ._metadata import numeric_or_none as _numeric_or_none
 from ._time import cftime_interval_days as _cftime_interval_days
+from ._time import (
+    clean_time_units,
+    convert_time_values,
+    is_reference_time_units,
+    table_time_units,
+)
 from .exceptions import AxisValidationError, TableValidationError
 
 if TYPE_CHECKING:
@@ -58,7 +64,10 @@ class Axis(MetadataModel):
     units:
         Units of the coordinate values. Set by the table for most axes; a
         value you give must match it. For time, give the reference date,
-        such as ``"days since 1850-01-01"``.
+        such as ``"days since 1850-01-01"``. The words up to ``since`` are
+        lowercased and the spacing is reduced to single spaces, and
+        :meth:`ProjectTables.axis` converts the values to the table's unit.
+        See :doc:`/usage/time_coordinates`.
     standard_name:
         CF standard name, such as ``"latitude"`` or ``"air_pressure"``.
     long_name:
@@ -162,6 +171,11 @@ class Axis(MetadataModel):
     attrs: dict[str, Any] = Field(default_factory=dict)
     isgridaxis: bool = False
 
+    @field_validator("units", mode="before")
+    @classmethod
+    def _clean_time_units(cls, value: Any) -> Any:
+        return clean_time_units(value) if is_reference_time_units(value) else value
+
     @model_validator(mode="after")
     def _prepare_calendar(self) -> Axis:
         if "calendar" in self.attrs:
@@ -247,6 +261,47 @@ class _IntervalSpec(BaseModel):
             raise ValueError(
                 f"_IntervalSpec warning={self.warning} must be ≤ error={self.error}"
             )
+
+
+def in_table_time_units(axis: Axis, table_units: str | None) -> Axis:
+    """Return *axis* with its time values and bounds in the table's units.
+
+    Only axes whose units and table units both have the
+    ``<unit> since <date>`` form are converted, such as ``"hours since
+    2000-01-01"`` with a table value of ``"days since ?"``. Other axes are
+    returned unchanged.
+    """
+
+    units = axis.units
+    if not (is_reference_time_units(units) and is_reference_time_units(table_units)):
+        return axis
+    assert units is not None and table_units is not None
+    target = table_time_units(units, table_units)
+    if target == units:
+        return axis
+    calendar = str(axis.calendar or "standard")
+    updates: dict[str, Any] = {"units": target}
+    try:
+        # Converting a zero first rejects units that cannot be converted,
+        # even for an axis whose values come later (DatasetWriter chunks).
+        convert_time_values(np.zeros(1), units, target, calendar)
+        for key, array in (
+            ("values", axis.values_array() if axis.values is not None else None),
+            ("bounds", axis.bounds_array() if axis.bounds is not None else None),
+        ):
+            if array is not None and array.dtype.kind in {"i", "u", "f"}:
+                converted = convert_time_values(array, units, target, calendar)
+                updates[key] = (
+                    converted.item() if converted.shape == () else converted.tolist()
+                )
+    except ValueError as exc:
+        name = str(axis.table_entry or axis.name)
+        raise AxisValidationError(
+            f"axis {name!r} units={units!r} cannot be converted to the table "
+            f"units {table_units!r} with calendar={calendar!r}. Give the time "
+            f"values in units such as {target!r}."
+        ) from exc
+    return axis.updated(**updates)
 
 
 def validate_and_normalize_axes(

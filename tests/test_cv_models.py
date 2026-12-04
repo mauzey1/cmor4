@@ -686,6 +686,15 @@ _VALID_PARENT = {
         ({"parent_mip_era": None}, "parent_mip_era is required."),
         ({"parent_time_units": ""}, "parent_time_units is required."),
         ({"branch_time_in_child": None}, "branch_time_in_child is required."),
+        *(
+            ({"parent_time_units": units}, f"parent_time_units={units!r} is invalid.")
+            for units in (
+                "hours since 1850-01-01",
+                "days after 1850-01-01",
+                "days since 185-01-01",
+                "days since \u0661850-01-01",
+            )
+        ),
     ],
 )
 def test_parent_validation_error_messages(update, message):
@@ -696,6 +705,37 @@ def test_parent_validation_error_messages(update, message):
     )
 
     assert error == message
+
+
+@pytest.mark.parametrize(
+    "units",
+    [
+        "days since 1850-01-01",
+        "days since 1850-1-1",
+        "days since 1850-01-01 00:00:00",
+        "days  since 1850-01-01",
+        "days\tsince\t1850-01-01",
+        " Days Since 1850-01-01 ",
+    ],
+)
+def test_parent_time_units_accepted(units):
+    sources = SourceComponent.from_definition({"MODEL-A": {}})
+
+    error = _parent_experiments().parent_validation_error(
+        "historical", {**_VALID_PARENT, "parent_time_units": units}, sources
+    )
+
+    assert error is None
+
+
+@pytest.mark.parametrize(
+    "units",
+    ["days  since 1850-01-01", "Days\tSince 1850-01-01 ", "DAYS SINCE 1850-01-01"],
+)
+def test_parent_time_units_stored_like_time_axis_units(units):
+    metadata = DatasetMetadata(parent_time_units=units)
+
+    assert metadata.parent_time_units == "days since 1850-01-01"
 
 
 def test_invalid_regexes_fall_back_without_raising():

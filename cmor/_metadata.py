@@ -24,6 +24,7 @@ from pydantic import (
 )
 
 from . import __version__ as _VERSION
+from ._time import clean_time_units, is_reference_time_units
 
 # ---------------------------------------------------------------------------
 # Shared coercion helpers and annotated type aliases
@@ -439,6 +440,12 @@ class DatasetMetadata(MetadataModel):
         if error is not None:
             raise ValueError(error)
         return v
+
+    @field_validator("parent_time_units", mode="before")
+    @classmethod
+    def _clean_parent_time_units(cls, v: Any) -> Any:
+        """Write the units the way CMOR writes time axis units."""
+        return clean_time_units(v) if is_reference_time_units(v) else v
 
     @classmethod
     def from_mapping(

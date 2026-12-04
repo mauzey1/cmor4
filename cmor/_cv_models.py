@@ -20,6 +20,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ._metadata import _RIPF_PREFIXES, ripf_index_error
+from ._time import clean_time_units
 from ._templates import is_unresolved_template, render_template
 
 ScalarValue = str | int | float | bool
@@ -658,9 +659,8 @@ class ExperimentComponent(_CVModel):
         for key in ("parent_mip_era", "parent_time_units", "parent_variant_label"):
             if metadata.get(key) in (None, ""):
                 return f"{key} is required."
-        if not re.fullmatch(
-            r"days\s+since\s+\d{4}-\d{1,2}-\d{1,2}.*",
-            str(metadata.get("parent_time_units")),
+        if not _PARENT_TIME_UNITS_RE.match(
+            clean_time_units(str(metadata.get("parent_time_units")))
         ):
             parent_time_units = metadata.get("parent_time_units")
             return f"parent_time_units={parent_time_units!r} is invalid."
@@ -680,6 +680,14 @@ class ExperimentComponent(_CVModel):
             except (TypeError, ValueError):
                 return f"{key}={value!r} must be numeric."
         return None
+
+
+# ``days since YYYY-MM-DD`` followed by anything (a time, for example), as
+# CMOR3 requires. It is checked after the units are cleaned the way CMOR
+# writes them, so the words are lowercase and separated by single spaces.
+_PARENT_TIME_UNITS_RE = re.compile(
+    r"days since [0-9]{4}-[0-9]{1,2}-[0-9]{1,2}", re.ASCII
+)
 
 
 class InstitutionComponent(_CVModel):

@@ -333,6 +333,10 @@ class ProjectTables:
         request = Axis.model_validate({"name": name, **values})
         axis = self.coordinate_table.build(request)
         validate_axis_values_early(axis)
+        # Time values stay in the units given here until the file is written,
+        # so chunks given to DatasetWriter.write() use the same units. Check
+        # now that they can be converted to the table's units.
+        self.coordinate_table.in_table_units(axis)
         return self._mark_prepared_axis(axis)
 
     def _axes(
@@ -349,7 +353,7 @@ class ProjectTables:
         """
 
         merged_axes = [
-            (
+            self.coordinate_table.in_table_units(
                 axis
                 if self._is_prepared_axis(axis)
                 else self.coordinate_table.build(axis)
