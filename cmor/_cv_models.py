@@ -14,7 +14,7 @@ implementation details and are not public API.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -25,7 +25,16 @@ from ._cv_patterns import (
     matches_choice,
     matches_component,
 )
-from ._metadata import _RIPF_PREFIXES, ripf_index_error
+from ._ripf import (
+    RIPF_KEYS,
+    RIPF_PREFIXES,
+    VARIANT_LABEL_RE,
+    has_letter_suffix,
+    index_range_error,
+    is_bare_number,
+    is_placeholder,
+    render_label,
+)
 from ._time import clean_time_units
 from ._templates import is_unresolved_template, render_template
 
@@ -461,9 +470,16 @@ class ExperimentComponent(_CVModel):
     """Typed catalog of experiment IDs and their cross-field constraints."""
 
     entries: dict[str, dict[str, Any]]
+    #: The CV's variant-label rules, used to check ``parent_variant_label``.
+    #: Without them, the fixed ``r<N>i<N>p<N>f<N>`` form is required.
+    variant_label: "VariantLabelComponent | None" = None
 
     @classmethod
-    def from_definition(cls, definition: Any) -> "ExperimentComponent | None":
+    def from_definition(
+        cls,
+        definition: Any,
+        variant_label: "VariantLabelComponent | None" = None,
+    ) -> "ExperimentComponent | None":
         if not isinstance(definition, Mapping):
             return None
         entries = {
@@ -471,7 +487,7 @@ class ExperimentComponent(_CVModel):
             for identifier, entry in definition.items()
             if isinstance(entry, Mapping)
         }
-        return cls(entries=entries)
+        return cls(entries=entries, variant_label=variant_label)
 
     def entry_for(self, experiment_id: Any) -> Mapping[str, Any] | None:
         if experiment_id in (None, ""):
@@ -541,14 +557,8 @@ class ExperimentComponent(_CVModel):
         experiment_id: Any,
         metadata: Mapping[str, Any],
         sources: SourceComponent | None,
-        variant_label: ChoiceMatcher | None = None,
     ) -> str | None:
-        """Validate parent metadata selected by an experiment entry.
-
-        ``variant_label`` holds the CV's ``variant_label`` patterns, used to
-        check ``parent_variant_label``. Without it, the fixed
-        ``r<N>i<N>p<N>f<N>`` form is required.
-        """
+        """Validate parent metadata selected by an experiment entry."""
 
         entry = self.entry_for(experiment_id)
         if entry is None:
@@ -619,9 +629,7 @@ class ExperimentComponent(_CVModel):
         ):
             parent_time_units = metadata.get("parent_time_units")
             return f"parent_time_units={parent_time_units!r} is invalid."
-        if not variant_label_matches(
-            str(metadata.get("parent_variant_label")), variant_label
-        ):
+        if not self._parent_label_matches(str(metadata.get("parent_variant_label"))):
             return (
                 f"parent_variant_label={metadata.get('parent_variant_label')!r} "
                 "is invalid."
@@ -635,6 +643,11 @@ class ExperimentComponent(_CVModel):
             except (TypeError, ValueError):
                 return f"{key}={value!r} must be numeric."
         return None
+
+    def _parent_label_matches(self, label: str) -> bool:
+        if self.variant_label is None:
+            return VARIANT_LABEL_RE.fullmatch(label) is not None
+        return self.variant_label.label_matches(label)
 
 
 # ``days since YYYY-MM-DD`` followed by anything (a time, for example), as
@@ -737,36 +750,63 @@ class GridLabelComponent(_CVModel):
         return None
 
 
-def variant_label_matches(label: str, patterns: ChoiceMatcher | None) -> bool:
-    """Whether ``label`` is a valid variant label.
+def first_error(errors: Iterable[str | None]) -> str | None:
+    """Return the first error that isn't ``None``.
 
-    A label must have the ``r<N>i<N>p<N>f<N>`` form. If the CV defines
-    ``variant_label`` patterns, the label may instead match one of them
-    (for example, CMIP7 allows ``r1i202001ap1f1``).
+    *errors* is evaluated lazily, so checks after the first failure don't run.
     """
 
-    if re.fullmatch(r"r\d+i\d+p\d+f\d+", label):
-        return True
-    return patterns is not None and any(
-        matches_choice(label, choice) for choice in patterns.choices
-    )
+    return next((error for error in errors if error is not None), None)
 
 
 class VariantLabelComponent(_CVModel):
-    """Variant-label assembly and validation of its four RIPF indices.
+    """The CV's rules for ``variant_label`` and its four RIPF indices.
 
-    Indices accept bare integers or their corresponding ``r``, ``i``, ``p``,
-    or ``f`` prefix. Label format is checked only for a non-empty CV choice
-    list, preserving projects that allow arbitrary variant labels.
+    Indices accept bare integers or their ``r``, ``i``, ``p`` or ``f``
+    prefix. The label format is checked only when the CV gives a non-empty
+    list for ``variant_label``, so projects that allow any label keep
+    working.
     """
 
     rule: AttributeRule
+    #: The CV's rules for the RIPF indices, bound when the CV is parsed.
+    index_rules: dict[str, AttributeRule] = Field(default_factory=dict)
 
     @classmethod
-    def from_definition(cls, definition: Any) -> "VariantLabelComponent":
+    def from_definition(
+        cls,
+        definition: Any,
+        index_rules: Mapping[str, AttributeRule] | None = None,
+    ) -> "VariantLabelComponent":
         """Parse the CV's ``variant_label`` definition, including its absence."""
 
-        return cls(rule=AttributeRule.from_definition("variant_label", definition))
+        return cls(
+            rule=AttributeRule.from_definition("variant_label", definition),
+            index_rules=dict(index_rules or {}),
+        )
+
+    def normalize(self, dataset: dict[str, Any]) -> None:
+        """Add the ``r``/``i``/``p``/``f`` letter to bare-number indices.
+
+        A bare number (``3``) is replaced by its prefixed form (``"r3"``)
+        only when the CV's patterns accept the prefixed form but not the
+        bare one, so CVs with digit-only patterns (such as CMIP6) are
+        unaffected.
+        """
+
+        for key, prefix in RIPF_PREFIXES.items():
+            value = dataset.get(key)
+            if value in (None, "") or not is_bare_number(str(value)):
+                continue
+            choices = self._index_choices(key)
+            if choices is None:
+                continue
+            bare = str(value)
+            prefixed = f"{prefix}{bare}"
+            if not choices.accepts(bare, dataset) and choices.accepts(
+                prefixed, dataset
+            ):
+                dataset[key] = prefixed
 
     def render(self, metadata: Mapping[str, Any]) -> str | None:
         """Return an explicit label or assemble one when all indices are present.
@@ -778,63 +818,69 @@ class VariantLabelComponent(_CVModel):
         label = metadata.get("variant_label")
         if label not in (None, ""):
             return str(label)
-        pieces: list[str] = []
-        for key, prefix in _RIPF_PREFIXES.items():
-            value = metadata.get(key)
-            if value in (None, ""):
-                return None
-            value_str = str(value)
-            pieces.append(
-                f"{prefix}{value_str}" if re.fullmatch(r"\d+", value_str) else value_str
-            )
-        return "".join(pieces)
+        return render_label(metadata)
 
-    def validation_error(
-        self,
-        metadata: Mapping[str, Any],
-        index_rules: Mapping[str, AttributeRule] | None = None,
-    ) -> str | None:
+    def label_matches(self, label: str) -> bool:
+        """Whether *label* is a valid variant label.
+
+        A label must have the ``r<N>i<N>p<N>f<N>`` form. If the CV defines
+        ``variant_label`` patterns, the label may instead match one of them
+        (for example, CMIP7 allows ``r1i202001ap1f1``).
+        """
+
+        if VARIANT_LABEL_RE.fullmatch(label):
+            return True
+        choices = self.choices
+        return choices is not None and choices.accepts(label, {})
+
+    def validation_error(self, metadata: Mapping[str, Any]) -> str | None:
         """Return the first index range or label format error, if any.
 
         Missing indices and legacy CV regex placeholders are skipped. Literal
         choices and project regexes remain subject to generic attribute rules.
         An index with a letter suffix (``"i202001a"``) is allowed only if
-        its rule in ``index_rules`` accepts it.
+        the CV's list for that index accepts it.
         """
 
-        for key, prefix in _RIPF_PREFIXES.items():
-            value = metadata.get(key)
-            if value in (None, ""):
-                continue
-            value_str = str(value)
-            if re.search(r"[\\^$\[\]{,}]", value_str):
-                continue
-            error = ripf_index_error(key, value)
-            if error is not None:
-                return error
-            if re.fullmatch(rf"{prefix}\d+[a-z]+", value_str) and not (
-                index_rules is not None
-                and (rule := index_rules.get(key)) is not None
-                and isinstance(rule.matcher, ChoiceMatcher)
-                and rule.matcher.accepts(value_str, metadata)
-            ):
-                return (
-                    f"{key}={value!r} has a letter suffix that the CV does not allow."
-                )
+        error = first_error(self._index_error(key, metadata) for key in RIPF_KEYS)
+        return error if error is not None else self._label_error(metadata)
 
-        if self.rule.is_choice_constraint:
-            label = self.render(metadata)
-            if label and not variant_label_matches(label, self.choices):
-                origin = (
-                    " assembled from RIPF indices"
-                    if metadata.get("variant_label") in (None, "")
-                    else ""
-                )
-                return (
-                    f"variant_label={label!r}{origin} does not match the required "
-                    "pattern 'r<N>i<N>p<N>f<N>' or the CV's variant_label patterns."
-                )
-        return None
+    def _index_error(self, key: str, metadata: Mapping[str, Any]) -> str | None:
+        value = metadata.get(key)
+        if value in (None, ""):
+            return None
+        text = str(value)
+        if is_placeholder(text):
+            return None
+        error = index_range_error(key, value)
+        if error is not None or not has_letter_suffix(key, text):
+            return error
+        choices = self._index_choices(key)
+        if choices is not None and choices.accepts(text, metadata):
+            return None
+        return f"{key}={value!r} has a letter suffix that the CV does not allow."
+
+    def _label_error(self, metadata: Mapping[str, Any]) -> str | None:
+        if not self.rule.is_choice_constraint:
+            return None
+        label = self.render(metadata)
+        if not label or self.label_matches(label):
+            return None
+        origin = (
+            " assembled from RIPF indices"
+            if metadata.get("variant_label") in (None, "")
+            else ""
+        )
+        return (
+            f"variant_label={label!r}{origin} does not match the required "
+            "pattern 'r<N>i<N>p<N>f<N>' or the CV's variant_label patterns."
+        )
+
+    def _index_choices(self, key: str) -> ChoiceMatcher | None:
+        rule = self.index_rules.get(key)
+        if rule is None or not isinstance(rule.matcher, ChoiceMatcher):
+            return None
+        return rule.matcher
 
     @property
     def choices(self) -> ChoiceMatcher | None:
@@ -1103,11 +1149,16 @@ class ControlledVocabularyModel(_CVModel):
             if isinstance(required, (list, tuple))
             else ()
         )
+        attributes = {
+            name: AttributeRule.from_definition(name, definition)
+            for name, definition in cv.items()
+        }
+        variant_label = VariantLabelComponent.from_definition(
+            cv.get("variant_label"),
+            {key: attributes[key] for key in RIPF_KEYS if key in attributes},
+        )
         return cls(
-            attributes={
-                name: AttributeRule.from_definition(name, definition)
-                for name, definition in cv.items()
-            },
+            attributes=attributes,
             required_global_attributes=required_values,
             defaults=DefaultValuesComponent.from_mapping(cv),
             drs=DRSComponent.from_definition(cv.get("DRS")),
@@ -1118,16 +1169,16 @@ class ControlledVocabularyModel(_CVModel):
                 else None
             ),
             sources=SourceComponent.from_definition(cv.get("source_id")),
-            experiments=ExperimentComponent.from_definition(cv.get("experiment_id")),
+            experiments=ExperimentComponent.from_definition(
+                cv.get("experiment_id"), variant_label
+            ),
             source_types=SourceTypeComponent.from_definition(cv.get("source_type")),
             forcing=ForcingComponent.from_definition(cv.get("forcing")),
             frequency=FrequencyComponent.from_definition(cv.get("frequency")),
             tracking_id=TrackingIdComponent.from_definitions(
                 cv.get("tracking_id_prefix"), cv.get("tracking_id")
             ),
-            variant_label=VariantLabelComponent.from_definition(
-                cv.get("variant_label")
-            ),
+            variant_label=variant_label,
             grid_label=(
                 GridLabelComponent.from_definition(cv["grid_label"])
                 if "grid_label" in cv

@@ -24,6 +24,7 @@ from pydantic import (
 )
 
 from . import __version__ as _VERSION
+from ._ripf import RIPF_KEYS, index_range_error
 from ._time import clean_time_units, is_reference_time_units
 
 # ---------------------------------------------------------------------------
@@ -68,50 +69,6 @@ def numeric_or_none(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
-
-
-RIPF_KEYS: tuple[str, ...] = (
-    "realization_index",
-    "initialization_index",
-    "physics_index",
-    "forcing_index",
-)
-
-# Expected single-character prefix for each RIPF key (e.g. "r9", "i1", ...).
-_RIPF_PREFIXES: dict[str, str] = {
-    "realization_index": "r",
-    "initialization_index": "i",
-    "physics_index": "p",
-    "forcing_index": "f",
-}
-# CMOR3 upper bound: 32-bit signed integer.
-_RIPF_MAX: int = 2**31 - 1
-
-
-def ripf_index_error(key: str, value: Any) -> str | None:
-    """Return an index format/range error, preserving optional prefix semantics.
-
-    A prefixed index may end in lowercase letters (``"i202001a"``), which
-    some CVs allow. Whether the suffix is allowed is checked against the CV
-    elsewhere; here only the numeric part is checked.
-    """
-    prefix = _RIPF_PREFIXES[key]
-    text = str(value)
-    has_prefix = text.startswith(prefix) and len(text) > 1
-    numeric = text[1:].rstrip("abcdefghijklmnopqrstuvwxyz") if has_prefix else text
-    try:
-        number = int(numeric)
-    except (TypeError, ValueError):
-        return (
-            f"{key}={value!r} must be a positive integer "
-            f"(with optional '{prefix}' prefix, e.g. '{prefix}1')."
-        )
-    if not 1 <= number <= _RIPF_MAX:
-        return (
-            f"{key}={value!r} numeric value {number} is out of the "
-            f"valid range [1, {_RIPF_MAX}]."
-        )
-    return None
 
 
 StrTuple = Annotated[
@@ -436,7 +393,7 @@ class DatasetMetadata(MetadataModel):
         """Validate RIPF index format and range."""
         if v in (None, ""):
             return None
-        error = ripf_index_error(info.field_name, v)
+        error = index_range_error(info.field_name, v)
         if error is not None:
             raise ValueError(error)
         return v
