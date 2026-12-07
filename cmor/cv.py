@@ -359,8 +359,9 @@ class ControlledVocabulary:
         """Validate variant index integers and the derived variant_label format.
 
         Each of ``realization_index``, ``initialization_index``,
-        ``physics_index``, and ``forcing_index`` must be a positive integer
-        no greater than INT32_MAX (2 147 483 647) when present. A letter
+        ``physics_index``, and ``forcing_index`` must be a positive integer,
+        written with the digits 0-9 and no greater than INT32_MAX
+        (2 147 483 647), when present. A letter
         suffix (``"i202001a"``) is allowed only if the CV's pattern for that
         index accepts it.
 

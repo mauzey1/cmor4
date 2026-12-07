@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 #: The four RIPF index attributes, in label order.
@@ -38,16 +39,56 @@ RIPF_PREFIXES: dict[str, str] = {
 #: Largest allowed index, as in CMOR3: the largest 32-bit signed integer.
 RIPF_MAX: int = 2**31 - 1
 
+# Index numbers use the ASCII digits only. Python's ``\d`` and ``int()``
+# also accept digits such as "٣", which would then be written to the file.
+
 #: The ``r<N>i<N>p<N>f<N>`` form that every variant label may take.
-VARIANT_LABEL_RE = re.compile(r"r\d+i\d+p\d+f\d+")
+VARIANT_LABEL_RE = re.compile(r"r[0-9]+i[0-9]+p[0-9]+f[0-9]+")
 
 # An index value that looks like a CV pattern rather than a value, such as a
 # legacy POSIX pattern copied from the CV. Range checks skip it.
 _PLACEHOLDER_RE = re.compile(r"[\\^$\[\]{,}]")
 
-_BARE_RE = re.compile(r"\d+")
+_BARE_RE = re.compile(r"[0-9]+")
 
-_SUFFIX_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+# A bare number, or the index letter, a number and an optional suffix. The
+# sign is allowed so that a negative number gets the range error rather
+# than the format error.
+_INDEX_RES: dict[str, re.Pattern[str]] = {
+    key: re.compile(
+        rf"(?P<bare>-?[0-9]+)|{prefix}(?P<number>-?[0-9]+)(?P<suffix>[a-z]*)"
+    )
+    for key, prefix in RIPF_PREFIXES.items()
+}
+
+
+@dataclass(frozen=True)
+class ParsedIndex:
+    """An index value split into its parts."""
+
+    #: The index letter, or ``None`` for a bare number.
+    prefix: str | None
+    number: int
+    #: Lowercase letters after the number, or ``""``.
+    suffix: str
+
+
+def parse_index(key: str, value: Any) -> ParsedIndex | None:
+    """Split *value* into its letter, number and suffix.
+
+    Returns ``None`` if *value* isn't an index for *key*: a bare number, or
+    the index letter followed by a number and optional lowercase letters.
+    The number isn't range-checked.
+    """
+
+    match = _INDEX_RES[key].fullmatch(str(value))
+    if match is None:
+        return None
+    if match["bare"] is not None:
+        return ParsedIndex(prefix=None, number=int(match["bare"]), suffix="")
+    return ParsedIndex(
+        prefix=RIPF_PREFIXES[key], number=int(match["number"]), suffix=match["suffix"]
+    )
 
 
 def is_bare_number(text: str) -> bool:
@@ -65,30 +106,28 @@ def is_placeholder(text: str) -> bool:
 def has_letter_suffix(key: str, text: str) -> bool:
     """Whether *text* is a prefixed index that ends in lowercase letters."""
 
-    return re.fullmatch(rf"{RIPF_PREFIXES[key]}\d+[a-z]+", text) is not None
+    parsed = parse_index(key, text)
+    return parsed is not None and parsed.prefix is not None and bool(parsed.suffix)
 
 
 def index_range_error(key: str, value: Any) -> str | None:
     """Return an error if *value* isn't a positive integer index, else ``None``.
 
-    The value may have its letter and, after it, a suffix of lowercase
-    letters. Whether the CV allows the suffix is checked elsewhere.
+    The number must be written with the digits 0-9. The value may have its
+    letter and, after it, a suffix of lowercase letters. Whether the CV
+    allows the suffix is checked elsewhere.
     """
 
-    prefix = RIPF_PREFIXES[key]
-    text = str(value)
-    has_prefix = text.startswith(prefix) and len(text) > 1
-    numeric = text[1:].rstrip(_SUFFIX_LETTERS) if has_prefix else text
-    try:
-        number = int(numeric)
-    except (TypeError, ValueError):
+    parsed = parse_index(key, value)
+    if parsed is None:
+        prefix = RIPF_PREFIXES[key]
         return (
             f"{key}={value!r} must be a positive integer "
             f"(with optional '{prefix}' prefix, e.g. '{prefix}1')."
         )
-    if not 1 <= number <= RIPF_MAX:
+    if not 1 <= parsed.number <= RIPF_MAX:
         return (
-            f"{key}={value!r} numeric value {number} is out of the "
+            f"{key}={value!r} numeric value {parsed.number} is out of the "
             f"valid range [1, {RIPF_MAX}]."
         )
     return None
