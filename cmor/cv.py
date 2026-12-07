@@ -175,8 +175,8 @@ class ControlledVocabulary:
     def get_dataset_info(self, dataset: DatasetMetadata) -> DatasetMetadata:
         """Fill in dataset attributes from the CV.
 
-        Attributes you supplied are kept, except that a bare-number RIPF
-        index gets its letter when the CV requires it. A required RIPF index
+        Attributes you supplied are kept, except that a RIPF index gets or
+        loses its letter to match the CV's patterns. A required RIPF index
         you left out is taken from ``variant_label``. ``tracking_id`` and
         ``creation_date`` are not added: CMOR sets them for each file it
         writes. See :ref:`cv-applying` for which defaults are applied and

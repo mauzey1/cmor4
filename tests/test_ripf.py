@@ -217,3 +217,31 @@ def test_cmip6_rejects_label_that_disagrees_with_indices(tmp_path):
         pytest.skip("cmip6-cmor-tables submodule not initialised")
     with pytest.raises(ControlledVocabularyError, match="does not match"):
         _cmip6_project().dataset_info(_amip_attrs(tmp_path, variant_label="r9i1p1f3"))
+
+
+# ---------------------------------------------------------------------------
+# Matching an index to the CV's form
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [("r3", "3"), ("3", "3"), (3, "3")],
+)
+def test_cmip6_index_loses_its_letter(tmp_path, value, expected):
+    if not (CMIP6_TABLE_ROOT / CMIP6_CV_FILE).exists():
+        pytest.skip("cmip6-cmor-tables submodule not initialised")
+    info = _cmip6_project().dataset_info(_amip_attrs(tmp_path, realization_index=value))
+    assert str(info.to_dict()["realization_index"]) == expected
+
+
+def test_index_with_suffix_keeps_its_letter():
+    cv = ControlledVocabulary({"initialization_index": ["^[0-9]+$"]})
+    info = cv.get_dataset_info(DatasetInfo(initialization_index="i2a"))
+    assert info.to_dict()["initialization_index"] == "i2a"
+
+
+def test_index_kept_when_neither_form_is_accepted():
+    cv = ControlledVocabulary({"physics_index": ["p1", "p2"]})
+    info = cv.get_dataset_info(DatasetInfo(physics_index="3"))
+    assert info.to_dict()["physics_index"] == "3"
