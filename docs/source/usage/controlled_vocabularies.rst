@@ -131,9 +131,8 @@ attributes without changes to CMOR.
      - ``"grid_label": ["gn", "gr", "gr1"]``
      - The value must match one item. Each item is tried first as a literal
        string, then as a regular expression that must match the whole
-       value. Some POSIX character classes are translated to Python syntax.
-       Some one-item POSIX patterns are handled differently (see
-       :ref:`cv-legacy-posix-regex`).
+       value (see :ref:`cv-patterns`). Some one-item POSIX patterns are
+       handled differently (see :ref:`cv-legacy-posix-regex`).
    * - Object
      - ``"activity_id": {"CMIP": "description"}``
      - The value must be one of the object's **keys**. The object's values
@@ -144,6 +143,34 @@ attributes without changes to CMOR.
      - No constraint.
 
 An attribute you leave out is only checked if another rule requires it.
+
+.. _cv-patterns:
+
+Patterns in lists
+~~~~~~~~~~~~~~~~~
+
+List items can be Python regular expressions or POSIX basic regular
+expressions (BRE), which older CVs such as CMIP6's use. CMOR translates
+each item before matching it:
+
+* An item is read as a BRE if it contains ``\{``, ``\}``, ``\(``, ``\)``
+  or a POSIX class, or if it starts with ``^`` and contains ``.*``. In a
+  BRE, ``\(…\)`` is a group and ``\{m,n\}`` an interval, and a bare ``(``,
+  ``)``, ``{``, ``}``, ``|``, ``+`` or ``?`` is a literal character. For
+  example, ``"^CF-1.7 CMIP-6.[0-2]\( UGRID-1.0\)\{0,\}$"`` accepts
+  ``CF-1.7 CMIP-6.2`` and ``CF-1.7 CMIP-6.2 UGRID-1.0``, and in
+  ``"^Licensed .* (see https://example\.org)\.$"`` the parentheses must be
+  present. This is how CMOR3 reads CV patterns.
+* Any other item is a Python regular expression.
+* The POSIX classes ``[[:digit:]]``, ``[[:alpha:]]`` and ``[[:space:]]``
+  become ``[0-9]``, ``[A-Za-z]`` and ``\s``. ``[[:digit:]]`` matches only
+  the ASCII digits 0-9.
+
+So don't mix the two syntaxes in one item: in ``"^r[[:digit:]]+$"`` the
+``+`` is a literal character. Write ``"^r[[:digit:]]\{1,\}$"`` or
+``"^r[0-9]+$"`` instead.
+
+An item that isn't a valid regular expression matches only itself.
 
 Empty entries
 ~~~~~~~~~~~~~
