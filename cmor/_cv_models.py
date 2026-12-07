@@ -29,10 +29,14 @@ from ._ripf import (
     RIPF_KEYS,
     RIPF_PREFIXES,
     VARIANT_LABEL_RE,
+    ParsedIndex,
+    format_index,
     has_letter_suffix,
     index_range_error,
     is_bare_number,
     is_placeholder,
+    parse_index,
+    parse_label,
     render_label,
 )
 from ._time import clean_time_units
@@ -771,29 +775,41 @@ class VariantLabelComponent(_CVModel):
     rule: AttributeRule
     #: The CV's rules for the RIPF indices, bound when the CV is parsed.
     index_rules: dict[str, AttributeRule] = Field(default_factory=dict)
+    #: The RIPF indices that the CV requires.
+    required_indices: tuple[str, ...] = ()
 
     @classmethod
     def from_definition(
         cls,
         definition: Any,
         index_rules: Mapping[str, AttributeRule] | None = None,
+        required: Iterable[str] = (),
     ) -> "VariantLabelComponent":
-        """Parse the CV's ``variant_label`` definition, including its absence."""
+        """Parse the CV's ``variant_label`` definition, including its absence.
 
+        *index_rules* are the CV's rules for the RIPF indices, and *required*
+        its required global attributes.
+        """
+
+        required_names = set(required)
         return cls(
             rule=AttributeRule.from_definition("variant_label", definition),
             index_rules=dict(index_rules or {}),
+            required_indices=tuple(key for key in RIPF_KEYS if key in required_names),
         )
 
     def normalize(self, dataset: dict[str, Any]) -> None:
-        """Add the ``r``/``i``/``p``/``f`` letter to bare-number indices.
+        """Fill in and normalize the RIPF indices in *dataset*.
 
-        A bare number (``3``) is replaced by its prefixed form (``"r3"``)
-        only when the CV's patterns accept the prefixed form but not the
-        bare one, so CVs with digit-only patterns (such as CMIP6) are
-        unaffected.
+        - A required index that is missing is taken from ``variant_label``,
+          if the label is in RIPF form.
+        - A bare number (``3``) is replaced by its prefixed form (``"r3"``)
+          only when the CV's patterns accept the prefixed form but not the
+          bare one, so CVs with digit-only patterns (such as CMIP6) are
+          unaffected.
         """
 
+        self._derive_indices(dataset)
         for key, prefix in RIPF_PREFIXES.items():
             value = dataset.get(key)
             if value in (None, "") or not is_bare_number(str(value)):
@@ -807,6 +823,33 @@ class VariantLabelComponent(_CVModel):
                 prefixed, dataset
             ):
                 dataset[key] = prefixed
+
+    def _derive_indices(self, dataset: dict[str, Any]) -> None:
+        missing = [
+            key for key in self.required_indices if dataset.get(key) in (None, "")
+        ]
+        if not missing:
+            return
+        parsed = parse_label(dataset.get("variant_label") or "")
+        if parsed is None:
+            return
+        for key in missing:
+            dataset[key] = self._cv_form(key, parsed[key], dataset)
+
+    def _cv_form(
+        self, key: str, parsed: ParsedIndex, metadata: Mapping[str, Any]
+    ) -> str:
+        """Write *parsed* in the form the CV's rule for *key* accepts.
+
+        That is the prefixed form, unless the rule accepts only the bare one.
+        """
+
+        prefixed = format_index(key, parsed, prefixed=True)
+        choices = self._index_choices(key)
+        if choices is None or choices.accepts(prefixed, metadata):
+            return prefixed
+        bare = format_index(key, parsed, prefixed=False)
+        return bare if choices.accepts(bare, metadata) else prefixed
 
     def render(self, metadata: Mapping[str, Any]) -> str | None:
         """Return an explicit label or assemble one when all indices are present.
@@ -842,8 +885,11 @@ class VariantLabelComponent(_CVModel):
         the CV's list for that index accepts it.
         """
 
-        error = first_error(self._index_error(key, metadata) for key in RIPF_KEYS)
-        return error if error is not None else self._label_error(metadata)
+        return first_error((
+            *(self._index_error(key, metadata) for key in RIPF_KEYS),
+            self._agreement_error(metadata),
+            self._label_error(metadata),
+        ))
 
     def _index_error(self, key: str, metadata: Mapping[str, Any]) -> str | None:
         value = metadata.get(key)
@@ -859,6 +905,27 @@ class VariantLabelComponent(_CVModel):
         if choices is not None and choices.accepts(text, metadata):
             return None
         return f"{key}={value!r} has a letter suffix that the CV does not allow."
+
+    def _agreement_error(self, metadata: Mapping[str, Any]) -> str | None:
+        """Return an error if ``variant_label`` disagrees with an index.
+
+        Only a label in RIPF form is compared. Other labels are left to the
+        CV's ``variant_label`` rule.
+        """
+
+        label = metadata.get("variant_label")
+        parsed_label = parse_label(label) if label not in (None, "") else None
+        if parsed_label is None:
+            return None
+        for key in RIPF_KEYS:
+            value = metadata.get(key)
+            index = parse_index(key, value) if value not in (None, "") else None
+            if index is None:
+                continue
+            expected = parsed_label[key]
+            if (index.number, index.suffix) != (expected.number, expected.suffix):
+                return f"variant_label={label!r} does not match {key}={value!r}."
+        return None
 
     def _label_error(self, metadata: Mapping[str, Any]) -> str | None:
         if not self.rule.is_choice_constraint:
@@ -1156,6 +1223,7 @@ class ControlledVocabularyModel(_CVModel):
         variant_label = VariantLabelComponent.from_definition(
             cv.get("variant_label"),
             {key: attributes[key] for key in RIPF_KEYS if key in attributes},
+            required_values,
         )
         return cls(
             attributes=attributes,

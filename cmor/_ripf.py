@@ -62,6 +62,16 @@ _INDEX_RES: dict[str, re.Pattern[str]] = {
 }
 
 
+# A label in RIPF form. Each number may be followed by lowercase letters; the
+# lazy quantifiers keep a suffix from swallowing the next index letter.
+_LABEL_RE = re.compile(
+    r"r(?P<r>[0-9]+)(?P<rs>[a-z]*?)"
+    r"i(?P<i>[0-9]+)(?P<is>[a-z]*?)"
+    r"p(?P<p>[0-9]+)(?P<ps>[a-z]*?)"
+    r"f(?P<f>[0-9]+)(?P<fs>[a-z]*)"
+)
+
+
 @dataclass(frozen=True)
 class ParsedIndex:
     """An index value split into its parts."""
@@ -89,6 +99,35 @@ def parse_index(key: str, value: Any) -> ParsedIndex | None:
     return ParsedIndex(
         prefix=RIPF_PREFIXES[key], number=int(match["number"]), suffix=match["suffix"]
     )
+
+
+def parse_label(label: Any) -> dict[str, ParsedIndex] | None:
+    """Split a variant label into its four indices.
+
+    Returns ``None`` if *label* isn't in the ``r<N>i<N>p<N>f<N>`` form, where
+    each number may be followed by lowercase letters.
+    """
+
+    match = _LABEL_RE.fullmatch(str(label))
+    if match is None:
+        return None
+    return {
+        key: ParsedIndex(
+            prefix=prefix, number=int(match[prefix]), suffix=match[f"{prefix}s"]
+        )
+        for key, prefix in RIPF_PREFIXES.items()
+    }
+
+
+def format_index(key: str, parsed: ParsedIndex, *, prefixed: bool) -> str:
+    """Write *parsed* as an index value, with or without its letter.
+
+    A value with a suffix always keeps its letter.
+    """
+
+    if prefixed or parsed.suffix:
+        return f"{RIPF_PREFIXES[key]}{parsed.number}{parsed.suffix}"
+    return str(parsed.number)
 
 
 def is_bare_number(text: str) -> bool:

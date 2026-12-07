@@ -6,16 +6,24 @@ from typing import Any
 
 import pytest
 
-from cmor import DatasetInfo
+from cmor import ControlledVocabulary, DatasetInfo
 from cmor._ripf import (
     ParsedIndex,
+    format_index,
     index_range_error,
     is_bare_number,
     parse_index,
+    parse_label,
     render_label,
 )
 from cmor.exceptions import ControlledVocabularyError
 from table_helpers import cmip7_project
+from test_cmip6_datasets import (
+    CMIP6_CV_FILE,
+    CMIP6_TABLE_ROOT,
+    _amip_attrs,
+    _cmip6_project,
+)
 from test_ripf_normalization import _CMIP7_BASE
 
 # ---------------------------------------------------------------------------
@@ -104,3 +112,108 @@ def test_cmip7_rejects_non_ascii_index_digits(cmip7, value):
 def test_dataset_info_rejects_non_ascii_index_digits():
     with pytest.raises(ValueError, match="must be a positive integer"):
         DatasetInfo(physics_index="p٣")
+
+
+# ---------------------------------------------------------------------------
+# variant_label and the indices
+# ---------------------------------------------------------------------------
+
+
+def test_parse_label():
+    parsed = parse_label("r1i202001ap2f3")
+    assert parsed is not None
+    assert parsed["realization_index"] == ParsedIndex("r", 1, "")
+    assert parsed["initialization_index"] == ParsedIndex("i", 202001, "a")
+    assert parsed["physics_index"] == ParsedIndex("p", 2, "")
+    assert parsed["forcing_index"] == ParsedIndex("f", 3, "")
+    for label in ("r1i1p1", "x1i1p1f1", "r1i1p1f1 ", "r٣i1p1f1", "member-1"):
+        assert parse_label(label) is None
+
+
+def test_format_index():
+    assert format_index("physics_index", ParsedIndex("p", 3, ""), prefixed=True) == "p3"
+    assert format_index("physics_index", ParsedIndex("p", 3, ""), prefixed=False) == "3"
+    assert (
+        format_index("initialization_index", ParsedIndex("i", 2, "a"), prefixed=False)
+        == "i2a"
+    )
+
+
+def test_cmip7_rejects_label_that_disagrees_with_indices(cmip7):
+    with pytest.raises(
+        ControlledVocabularyError,
+        match="variant_label='r2i1p1f1' does not match realization_index='r1'",
+    ):
+        _cmip7_info(cmip7, realization_index="r1", variant_label="r2i1p1f1")
+
+
+def test_cmip7_bare_index_agrees_with_label(cmip7):
+    info = _cmip7_info(cmip7, realization_index=2, variant_label="r2i1p1f1")
+    assert info.to_dict()["realization_index"] == "r2"
+
+
+def test_cmip7_suffix_must_agree_with_label(cmip7):
+    with pytest.raises(ControlledVocabularyError, match="does not match"):
+        _cmip7_info(
+            cmip7,
+            initialization_index="i202001a",
+            variant_label="r1i202001bp1f1",
+        )
+
+
+def test_cmip7_indices_derived_from_label(cmip7):
+    base = {
+        key: value for key, value in _CMIP7_BASE.items() if not key.endswith("_index")
+    }
+    info = cmip7.dataset_info({**base, "variant_label": "r3i202001ap2f4"})
+    values = info.to_dict()
+    assert values["realization_index"] == "r3"
+    assert values["initialization_index"] == "i202001a"
+    assert values["physics_index"] == "p2"
+    assert values["forcing_index"] == "f4"
+
+
+def test_cmip7_missing_indices_derived_from_label(cmip7):
+    base = {k: v for k, v in _CMIP7_BASE.items() if k != "physics_index"}
+    info = cmip7.dataset_info({**base, "variant_label": "r1i1p5f1"})
+    assert info.to_dict()["physics_index"] == "p5"
+
+
+def test_free_form_label_is_not_compared():
+    cv = ControlledVocabulary({"variant_label": None})
+    cv.validate_dataset_info(
+        DatasetInfo(variant_label="member-7", realization_index=1),
+        check_required=False,
+    )
+
+
+def test_indices_derived_only_when_required():
+    cv = ControlledVocabulary({
+        "required_global_attributes": ["variant_label", "physics_index"],
+    })
+    info = cv.get_dataset_info(DatasetInfo(variant_label="r1i2p3f4"))
+    values = info.to_dict()
+    assert values["physics_index"] == "p3"
+    assert "realization_index" not in values
+
+
+def test_cmip6_indices_derived_from_label_are_bare(tmp_path):
+    if not (CMIP6_TABLE_ROOT / CMIP6_CV_FILE).exists():
+        pytest.skip("cmip6-cmor-tables submodule not initialised")
+    attrs = {
+        key: value
+        for key, value in _amip_attrs(tmp_path, variant_label="r3i1p2f4").items()
+        if not key.endswith("_index")
+    }
+    values = _cmip6_project().dataset_info(attrs).to_dict()
+    assert values["realization_index"] == "3"
+    assert values["initialization_index"] == "1"
+    assert values["physics_index"] == "2"
+    assert values["forcing_index"] == "4"
+
+
+def test_cmip6_rejects_label_that_disagrees_with_indices(tmp_path):
+    if not (CMIP6_TABLE_ROOT / CMIP6_CV_FILE).exists():
+        pytest.skip("cmip6-cmor-tables submodule not initialised")
+    with pytest.raises(ControlledVocabularyError, match="does not match"):
+        _cmip6_project().dataset_info(_amip_attrs(tmp_path, variant_label="r9i1p1f3"))

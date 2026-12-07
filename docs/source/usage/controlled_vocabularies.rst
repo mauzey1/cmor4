@@ -49,7 +49,8 @@ that are absent or ``None``. The
 
 Defaults are applied in this order:
 
-1. bare-number RIPF indices get their letter, if the CV's patterns require
+1. required RIPF indices you left out are taken from ``variant_label``,
+   and bare-number indices get their letter, if the CV's patterns require
    it (see :ref:`cv-variant-label`);
 2. scalar CV values;
 3. ``source_id`` record values;
@@ -547,6 +548,18 @@ and ``forcing_index`` must be a positive integer, written with the digits
 the letter, CMOR adds it, so the file has ``realization_index = "r3"``.
 If the CV requires ``variant_label`` and all four indices are present,
 CMOR builds the label from them (``r3i1p1f1``).
+
+You can also give only the label. If it has the ``r<N>i<N>p<N>f<N>`` form,
+CMOR takes each index the CV requires and you left out from the label,
+written with or without its letter as the CV's pattern requires. For
+example, with CMIP7 ``variant_label="r3i1p2f4"`` gives
+``realization_index = "r3"``, and with CMIP6 it gives
+``realization_index = "3"``.
+
+If you give the label and an index, they must agree:
+``variant_label="r2i1p1f1"`` with ``realization_index="r1"`` is an error.
+A label that isn't in the ``r<N>i<N>p<N>f<N>`` form, such as
+``member-7``, is not compared with the indices.
 
 An index may end in lowercase letters only if the CV's pattern for that
 index allows them. The CMIP7 CV allows a date-style initialization index

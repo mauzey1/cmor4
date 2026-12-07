@@ -176,7 +176,8 @@ class ControlledVocabulary:
         """Fill in dataset attributes from the CV.
 
         Attributes you supplied are kept, except that a bare-number RIPF
-        index gets its letter when the CV requires it. ``tracking_id`` and
+        index gets its letter when the CV requires it. A required RIPF index
+        you left out is taken from ``variant_label``. ``tracking_id`` and
         ``creation_date`` are not added: CMOR sets them for each file it
         writes. See :ref:`cv-applying` for which defaults are applied and
         in what order.
@@ -363,7 +364,8 @@ class ControlledVocabulary:
         written with the digits 0-9 and no greater than INT32_MAX
         (2 147 483 647), when present. A letter
         suffix (``"i202001a"``) is allowed only if the CV's pattern for that
-        index accepts it.
+        index accepts it. A ``variant_label`` in ``r<N>i<N>p<N>f<N>`` form
+        must agree with every index supplied with it.
 
         The ``variant_label`` format (``r<N>i<N>p<N>f<N>``, or one of the
         CV's ``variant_label`` patterns) is only validated when the CV
