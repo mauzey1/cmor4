@@ -18,8 +18,7 @@
   "creation_date": "<volatile>",
   "frequency": "6hr",
   "history": "<volatile>",
-  "variable_id": "tas",
-  "variant_label": "r1i1p1f1"
+  "variable_id": "tas"
  },
  "variables": {
   "leadtime": {

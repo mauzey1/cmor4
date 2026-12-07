@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from cmor import ControlledVocabulary, DatasetInfo
+from cmor import ControlledVocabulary, DatasetInfo, Variable
 from cmor._ripf import (
     ParsedIndex,
     format_index,
@@ -245,3 +245,50 @@ def test_index_kept_when_neither_form_is_accepted():
     cv = ControlledVocabulary({"physics_index": ["p1", "p2"]})
     info = cv.get_dataset_info(DatasetInfo(physics_index="3"))
     assert info.to_dict()["physics_index"] == "3"
+
+
+# ---------------------------------------------------------------------------
+# DatasetInfo.variant_label() without project tables
+# ---------------------------------------------------------------------------
+
+
+def test_variant_label_from_bare_indices_has_letters():
+    info = DatasetInfo(
+        realization_index=3, initialization_index=1, physics_index=1, forcing_index=1
+    )
+    assert info.variant_label() == "r3i1p1f1"
+
+
+def test_variant_label_from_prefixed_indices():
+    info = DatasetInfo(
+        realization_index="r3",
+        initialization_index="i202001a",
+        physics_index=2,
+        forcing_index="f1",
+    )
+    assert info.variant_label() == "r3i202001ap2f1"
+
+
+def test_explicit_variant_label_is_returned_unchanged():
+    assert DatasetInfo(variant_label="member-7").variant_label() == "member-7"
+
+
+@pytest.mark.parametrize(
+    "indices",
+    [{}, {"realization_index": 1, "initialization_index": 1, "physics_index": 1}],
+)
+def test_no_variant_label_is_invented(indices):
+    info = DatasetInfo(**indices)
+    assert info.variant_label() == ""
+    assert "variant_label" not in info.global_attributes(_tas())
+
+
+def test_variant_label_built_without_project_tables():
+    info = DatasetInfo(
+        realization_index=3, initialization_index=1, physics_index=1, forcing_index=1
+    )
+    assert info.global_attributes(_tas())["variant_label"] == "r3i1p1f1"
+
+
+def _tas() -> Variable:
+    return Variable(name="tas", dimensions=("time",), units="K")
