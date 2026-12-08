@@ -876,8 +876,8 @@ class VariantLabelComponent(_CVModel):
 
         Missing indices and legacy CV regex placeholders are skipped. Literal
         choices and project regexes remain subject to generic attribute rules.
-        An index with a letter suffix (``"i202001a"``) is allowed only if
-        the CV's list for that index accepts it.
+        An index with a letter suffix (``"i202001a"``) is an error if the CV
+        has no rule for that index. Otherwise the rule decides.
         """
 
         return first_error((
@@ -894,12 +894,13 @@ class VariantLabelComponent(_CVModel):
         if is_placeholder(text):
             return None
         error = index_range_error(key, value)
-        if error is not None or not has_letter_suffix(key, text):
+        if error is not None:
             return error
-        choices = self._index_choices(key)
-        if choices is not None and choices.accepts(text, metadata):
-            return None
-        return f"{key}={value!r} has a letter suffix that the CV does not allow."
+        # A suffix is allowed only by a CV rule for this index. When there is
+        # one, the ordinary attribute check decides.
+        if has_letter_suffix(key, text) and key not in self.index_rules:
+            return f"{key}={value!r} has a letter suffix that the CV does not allow."
+        return None
 
     def _agreement_error(self, metadata: Mapping[str, Any]) -> str | None:
         """Return an error if ``variant_label`` disagrees with an index.
