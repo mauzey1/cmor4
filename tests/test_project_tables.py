@@ -1148,8 +1148,6 @@ class ProjectTablesTest(unittest.TestCase):
 
         variable = project.variable(
             "tos_tavg-u-hxy-sea",
-            units="K",
-            standard_name="not_the_table_value",
             attrs={
                 "long_name": "Not the table value",
                 "cell_methods": "not the table value",
@@ -1790,11 +1788,39 @@ class VariableMethodTest(unittest.TestCase):
         var = project.variable("pr", table_id="B")
         self.assertEqual(var.frequency, "day")
 
-    def test_conflicting_user_units_overridden_by_table(self):
-        """Table-authoritative attributes override user-supplied values."""
-        var = self.project.variable("pr", units="mm s-1")
-        # Table says "kg m-2 s-1" — must win
+    def test_conflicting_user_units_raise(self):
+        """User units that differ from the table are not silently replaced."""
+        with self.assertRaisesRegex(
+            TableValidationError,
+            r"units='mm s-1' does not match table value 'kg m-2 s-1'",
+        ):
+            self.project.variable("pr", units="mm s-1")
+
+    def test_conflicting_user_standard_name_raises(self):
+        with self.assertRaisesRegex(
+            TableValidationError,
+            r"standard_name='rainfall_flux' does not match table value "
+            r"'precipitation_flux'",
+        ):
+            self.project.variable("pr", standard_name="rainfall_flux")
+
+    def test_matching_user_values_are_kept(self):
+        var = self.project.variable(
+            "pr", units="kg m-2 s-1", standard_name="precipitation_flux"
+        )
         self.assertEqual(var.units, "kg m-2 s-1")
+        self.assertEqual(var.standard_name, "precipitation_flux")
+
+    def test_equal_units_take_table_spelling(self):
+        """Units equal under cf_units are written as the table spells them."""
+        var = self.project.variable("pr", units="kg/m2/s")
+        self.assertEqual(var.units, "kg m-2 s-1")
+
+    def test_convertible_units_that_differ_raise(self):
+        with self.assertRaisesRegex(
+            TableValidationError, r"units='degC' does not match table value 'K'"
+        ):
+            self.project.variable("tas", units="degC")
 
     def test_positive_merged_from_table_entry(self):
         """positive from the table entry is applied to the Variable."""
@@ -1813,6 +1839,12 @@ class VariableMethodTest(unittest.TestCase):
         )
         var = project.variable("wap")
         self.assertEqual(var.positive, "down")
+        self.assertEqual(project.variable("wap", positive="Down").positive, "down")
+        with self.assertRaisesRegex(
+            TableValidationError,
+            r"positive='up' does not match table value 'down'",
+        ):
+            project.variable("wap", positive="up")
 
     def test_positive_in_netcdf_attributes(self):
         """positive from the table is written to NetCDF output attributes."""
@@ -2547,6 +2579,10 @@ class AxisMethodTest(unittest.TestCase):
         with self.assertRaises(TableValidationError):
             self.project.axis("lat", values=[-45.0, 45.0], units="degrees_east")
 
+    def test_equal_axis_units_take_table_spelling(self):
+        axis = self.project.axis("lat", values=[-45.0, 45.0], units="degree_N")
+        self.assertEqual(axis.units, "degrees_north")
+
     def test_time_axis_with_user_units_accepted(self):
         """time coordinate has no fixed units in table → user units accepted."""
         ax = self.project.axis(
@@ -3022,6 +3058,10 @@ class ZFactorMethodTest(unittest.TestCase):
         with self.assertRaises(TableValidationError) as ctx:
             self.project.zfactor("ps", units="hPa")
         self.assertIn("units", str(ctx.exception))
+
+    def test_equal_units_take_table_spelling(self):
+        zf = self.project.zfactor("ps", units="pascal")
+        self.assertEqual(zf.units, "Pa")
 
     def test_unknown_name_accepted_without_error(self):
         zf = self.project.zfactor("not_in_table")

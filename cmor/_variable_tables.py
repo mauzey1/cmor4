@@ -19,6 +19,20 @@ from .exceptions import TableValidationError
 from .variable import Variable
 
 
+# Variable attributes that come from the table. A user value must match.
+_TABLE_METADATA_KEYS: tuple[str, ...] = (
+    "units",
+    "standard_name",
+    "long_name",
+    "cell_methods",
+    "cell_measures",
+    "comment",
+    "positive",
+    "flag_values",
+    "flag_meanings",
+)
+
+
 class VariableTableRow(DimensionedTableEntry):
     """One variable-table JSON row before source provenance is attached."""
 
@@ -368,7 +382,7 @@ class VariableTable:
         )
 
     def _merge(self, data: dict[str, Any], entry: VariableEntry) -> dict[str, Any]:
-        """Copy *entry* defaults into *data*."""
+        """Copy *entry* defaults into *data*, rejecting conflicting values."""
         data.setdefault("name", entry.name)
         data.setdefault("variable_id", entry.out_name or entry.name.split("_", 1)[0])
         data.setdefault("dimensions", entry.runtime_dimensions)
@@ -389,21 +403,7 @@ class VariableTable:
                 value = getattr(entry.table_header, key)
             if value is not None:
                 data.setdefault(key, value)
-        for key in (
-            "units",
-            "standard_name",
-            "long_name",
-            "cell_methods",
-            "cell_measures",
-            "comment",
-            "positive",
-            "flag_values",
-            "flag_meanings",
-        ):
-            value = getattr(entry, key)
-            if value is not None:
-                data[key] = value
-        return data
+        return entry.merge_metadata(data, _TABLE_METADATA_KEYS, "variable")
 
     def validate_against(self, variable: Variable, entry: VariableEntry) -> None:  # noqa: C901 (see ruff.toml)
         """Validate *variable* metadata against a resolved/effective table entry.
