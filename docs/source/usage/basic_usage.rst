@@ -125,6 +125,36 @@ data (here ``float32``):
        dataset, variable, axes, data, path="./output/tos_missing.nc",
    )
 
+.. _basic-units:
+
+Units
+-----
+
+The tables set the units of each variable, coordinate and formula term. If
+your data is in other units, pass them as ``units``. When they can be
+converted to the table units, CMOR converts the values when it writes the
+file:
+
+.. code-block:: python
+
+   variable = project.variable(
+       "tos_tavg-u-hxy-sea", table_id="ocean", units="K",
+   )
+   # data is in kelvin; the file has tos in degC
+
+For a variable or formula term, the file records what CMOR did. Here ``tos``
+is written with ``units = "degC"``, ``original_units = "K"``, and a
+``history`` attribute that says "Converted units from 'K' to 'degC'".
+Coordinate values, such as pressure levels in ``hPa``, are converted without
+a note. Missing values are not converted, and range checks use the table
+units.
+
+Units that mean the same thing but are spelled differently, such as
+``"W/m2"`` for ``"W m-2"``, are written as the table spells them, with no
+note. Units that cannot be converted, such as ``"m"`` for a temperature,
+raise :class:`~cmor.exceptions.TableValidationError`. Other values you pass,
+such as ``standard_name``, must match the table.
+
 Next steps
 ----------
 

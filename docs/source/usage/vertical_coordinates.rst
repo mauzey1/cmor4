@@ -165,6 +165,10 @@ has no bounds, writing the file raises a ``ValueError``.
    )
    print(path)
 
+If your surface pressure is in ``hPa``, pass ``units="hPa"`` to
+``project.zfactor("ps", ...)``. CMOR converts it to the table's ``Pa``, as
+described under :ref:`units <basic-units>`.
+
 To write this variable in pieces, create ``ps`` without values. Then pass
 the surface pressure for each piece with
 ``DatasetWriter.write(..., zfactors={"ps": ps_chunk})``. See

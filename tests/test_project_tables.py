@@ -1816,11 +1816,17 @@ class VariableMethodTest(unittest.TestCase):
         var = self.project.variable("pr", units="kg/m2/s")
         self.assertEqual(var.units, "kg m-2 s-1")
 
-    def test_convertible_units_that_differ_raise(self):
+    def test_convertible_units_become_original_units(self):
+        var = self.project.variable("tas", units="degC")
+        self.assertEqual(var.units, "K")
+        self.assertEqual(var.original_units, "degC")
+
+    def test_incompatible_units_raise(self):
         with self.assertRaisesRegex(
-            TableValidationError, r"units='degC' does not match table value 'K'"
+            TableValidationError,
+            r"units='m' does not match table value 'K' and cannot be converted",
         ):
-            self.project.variable("tas", units="degC")
+            self.project.variable("tas", units="m")
 
     def test_positive_merged_from_table_entry(self):
         """positive from the table entry is applied to the Variable."""
@@ -2169,11 +2175,9 @@ class PositiveValidationTest(unittest.TestCase):
 
 
 class UnitsConvertibilityTest(unittest.TestCase):
-    """User units must be dimensionally convertible to the
-    table units, not necessarily identical strings.
+    """User units must equal the table units or be convertible to them.
 
-    Relies on cf_units when available; tests that require it are skipped
-    gracefully when the library is absent.
+    Convertible units are converted before the variable is validated.
     """
 
     def setUp(self):
@@ -2191,10 +2195,6 @@ class UnitsConvertibilityTest(unittest.TestCase):
 
     def tearDown(self):
         self._ctx.cleanup()
-
-    @staticmethod
-    def _cf_units_available():
-        return True
 
     # --- exact-match always works ---
 
@@ -2229,29 +2229,50 @@ class UnitsConvertibilityTest(unittest.TestCase):
             self.project._validate_dataset(
                 None, Variable(name="tas", units="m s-1"), []
             )
-        self.assertIn("convertible", str(ctx.exception))
+        self.assertIn("cannot be converted", str(ctx.exception))
 
     def test_pressure_incompatible_with_temperature_raises(self):
         with self.assertRaises(TableValidationError):
             self.project._validate_dataset(None, Variable(name="tas", units="Pa"), [])
 
-    # --- equivalent units pass when cf_units is available ---
+    # --- convertible units are converted to the table units ---
 
-    def test_degC_accepted_for_K_table(self):
+    def _in_table_units(self, variable):
+        entry = self.project.variable_table.resolve(variable)
+        return self.project.variable_table.in_table_units(variable, entry)
+
+    def test_degC_converted_for_K_table(self):
         """degC and K are dimensionally convertible (temperature offset)."""
-        if not self._cf_units_available():
-            self.skipTest("cf_units not installed")
-        self.project._validate_dataset(None, Variable(name="tas", units="degC"), [])
+        variable = self._in_table_units(Variable(name="tas", units="degC"))
+        self.assertEqual((variable.units, variable.original_units), ("K", "degC"))
+        self.project._validate_dataset(None, variable, [])
 
-    def test_hPa_accepted_for_Pa_table(self):
-        if not self._cf_units_available():
-            self.skipTest("cf_units not installed")
-        self.project._validate_dataset(None, Variable(name="wap", units="hPa s-1"), [])
+    def test_hPa_converted_for_Pa_table(self):
+        variable = self._in_table_units(Variable(name="wap", units="hPa s-1"))
+        self.assertEqual(
+            (variable.units, variable.original_units), ("Pa s-1", "hPa s-1")
+        )
+        self.project._validate_dataset(None, variable, [])
+
+    def test_unconverted_units_rejected_by_validation(self):
+        """Validation alone doesn't convert, so it rejects convertible units.
+
+        cmorize() and DatasetWriter convert them first; the message says the
+        conversion was skipped rather than that the units can't be converted.
+        """
+        with self.assertRaisesRegex(
+            TableValidationError,
+            r"units='degC' does not match Amon:tas value 'K' and the values "
+            r"were not converted to it\.",
+        ):
+            self.project._validate_dataset(None, Variable(name="tas", units="degC"), [])
+
+    def test_wildcard_table_units_not_converted(self):
+        variable = self._in_table_units(Variable(name="wc", units="hPa"))
+        self.assertEqual((variable.units, variable.original_units), ("hPa", None))
 
     def test_equivalent_units_different_string_passes(self):
         """K and kelvin are the same unit with different string representations."""
-        if not self._cf_units_available():
-            self.skipTest("cf_units not installed")
         self.project._validate_dataset(None, Variable(name="tas", units="kelvin"), [])
 
 
@@ -3054,10 +3075,18 @@ class ZFactorMethodTest(unittest.TestCase):
         zf = self.project.zfactor("ps", values=data)
         np.testing.assert_array_equal(zf.values, data)
 
-    def test_wrong_units_raises_at_construction(self):
-        with self.assertRaises(TableValidationError) as ctx:
-            self.project.zfactor("ps", units="hPa")
-        self.assertIn("units", str(ctx.exception))
+    def test_convertible_units_convert_values_at_construction(self):
+        zf = self.project.zfactor(
+            "ps", units="hPa", values=[1000.0, 500.0], bounds=[[1000.0, 900.0]]
+        )
+        self.assertEqual(zf.units, "Pa")
+        self.assertEqual(zf.original_units, "hPa")
+        np.testing.assert_allclose(zf.values, [100000.0, 50000.0])
+        np.testing.assert_allclose(zf.bounds, [[100000.0, 90000.0]])
+
+    def test_incompatible_units_raise_at_construction(self):
+        with self.assertRaisesRegex(TableValidationError, "cannot be converted"):
+            self.project.zfactor("ps", units="K")
 
     def test_equal_units_take_table_spelling(self):
         zf = self.project.zfactor("ps", units="pascal")
@@ -3087,10 +3116,10 @@ class ZFactorMethodTest(unittest.TestCase):
 
 
 class ZFactorUnitsConvertibilityTest(unittest.TestCase):
-    """Tests for ZFactor units validation using dimensional convertibility.
+    """ZFactor units must equal the table units or be convertible to them.
 
-    ZFactor units are validated by dimensional equivalence (via cf_units) rather
-    than exact string equality, mirroring the behaviour for Variable units.
+    Convertible units are converted before the term is validated, as for
+    Variable units.
     """
 
     def setUp(self):
@@ -3126,16 +3155,31 @@ class ZFactorUnitsConvertibilityTest(unittest.TestCase):
             None, self.var, [], zfactors=[ZFactor(name="ps")]
         )
 
-    def test_convertible_units_passes(self):
-        """hPa is dimensionally equivalent to Pa — should be accepted."""
-        self.project._validate_dataset(
-            None, self.var, [], zfactors=[ZFactor(name="ps", units="hPa")]
+    def test_convertible_units_converted(self):
+        """hPa can be converted to Pa, so the values are converted."""
+        zf = self.project.formula_table.in_table_units(
+            ZFactor(name="ps", units="hPa", values=[1000.0])
         )
+        self.assertEqual((zf.units, zf.original_units), ("Pa", "hPa"))
+        np.testing.assert_allclose(zf.values, [100000.0])
+        self.project._validate_dataset(None, self.var, [], zfactors=[zf])
 
-    def test_convertible_temperature_units_passes(self):
-        self.project._validate_dataset(
-            None, self.var, [], zfactors=[ZFactor(name="temp", units="degC")]
+    def test_convertible_temperature_units_converted(self):
+        zf = self.project.formula_table.in_table_units(
+            ZFactor(name="temp", units="degC", values=[0.0])
         )
+        np.testing.assert_allclose(zf.values, [273.15])
+        self.project._validate_dataset(None, self.var, [], zfactors=[zf])
+
+    def test_unconverted_units_rejected_by_validation(self):
+        with self.assertRaisesRegex(
+            TableValidationError,
+            r"formula term 'ps' units='hPa' does not match table value 'Pa' and "
+            r"the values were not converted to it\.",
+        ):
+            self.project._validate_dataset(
+                None, self.var, [], zfactors=[ZFactor(name="ps", units="hPa")]
+            )
 
     def test_incompatible_units_raises(self):
         with self.assertRaises(TableValidationError) as ctx:
@@ -3145,7 +3189,7 @@ class ZFactorUnitsConvertibilityTest(unittest.TestCase):
         msg = str(ctx.exception)
         self.assertIn("m s-1", msg)
         self.assertIn("Pa", msg)
-        self.assertIn("convertible", msg)
+        self.assertIn("cannot be converted", msg)
 
     def test_incompatible_units_error_names_formula_term(self):
         with self.assertRaises(TableValidationError) as ctx:
@@ -4772,7 +4816,7 @@ class ValidateComponentsTest(unittest.TestCase):
         """ZFactor with units conflicting with formula table raises."""
         # Validation happens at construction time via project.zfactor()
         with self.assertRaises(TableValidationError) as ctx:
-            self.project.zfactor("ps", units="hPa")
+            self.project.zfactor("ps", units="m s-1")
         self.assertIn("units", str(ctx.exception))
 
     def test_zfactor_not_in_formula_table_passes_without_error(self):

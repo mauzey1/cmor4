@@ -401,7 +401,9 @@ APPEND_IGNORED_GLOBAL_ATTRS = frozenset({
     "history",
     "tracking_id",
 })
-APPEND_IGNORED_VARIABLE_ATTRS = frozenset({"_FillValue"})
+# A variable's history notes the time CMOR converted its values, which differs
+# between the existing file and the new data.
+APPEND_IGNORED_VARIABLE_ATTRS = frozenset({"_FillValue", "history"})
 
 
 def append_to_existing(

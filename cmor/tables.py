@@ -237,6 +237,7 @@ class ProjectTables:
         variable = self.variable_table.apply_contextual_metadata(
             variable, variable_entry
         )
+        variable = self.variable_table.in_table_units(variable, variable_entry)
 
         normalized_data = normalized_dataset.to_dict()
         self._add_table_header_defaults(normalized_data, variable_entry)

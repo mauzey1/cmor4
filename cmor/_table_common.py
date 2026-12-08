@@ -13,6 +13,8 @@ from typing import Any, ClassVar
 import cf_units
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ._time import is_reference_time_units as is_reference_time
+from ._units import convert_values
 from .exceptions import TableValidationError
 
 
@@ -68,34 +70,83 @@ class NamedTableEntry(TableModel):
         keys: Iterable[str],
         entity_type: str = "entry",
     ) -> None:
-        """Reject runtime metadata that conflicts with this typed entry."""
+        """Reject runtime metadata that conflicts with this typed entry.
+
+        ``units`` that can be converted to the table units are accepted;
+        :meth:`merge_metadata` converts them.
+        """
 
         for key in keys:
             expected = getattr(self, key, None)
             user_value = data.get(key)
             if expected is None or user_value in (None, ""):
                 continue
-            if not metadata_value_matches(key, user_value, expected):
+            if key == "units":
+                self.units_to_convert(user_value, entity_type)
+            elif not metadata_value_matches(key, user_value, expected):
                 raise TableValidationError(
                     f"{entity_type} {self.name!r} {key}={user_value!r} "
                     f"does not match table value {expected!r}."
                 )
+
+    def units_to_convert(self, units: Any, entity_type: str = "entry") -> str | None:
+        """Return the user *units* if values must be converted to the table's.
+
+        Returns ``None`` when no conversion is needed: the units match the
+        table value, or either is unset. Raises ``TableValidationError`` when
+        the units cannot be converted.
+        """
+
+        expected = self.units
+        if expected is None or units in (None, ""):
+            return None
+        if metadata_value_matches("units", units, expected):
+            return None
+        if units_are_convertible(str(units), str(expected)) and not (
+            is_reference_time(units) or is_reference_time(expected)
+        ):
+            return str(units)
+        raise TableValidationError(
+            f"{entity_type} {self.name!r} units={units!r} does not match table "
+            f"value {expected!r} and cannot be converted to it."
+        )
 
     def merge_metadata(
         self,
         data: dict[str, Any],
         keys: Iterable[str],
         entity_type: str = "entry",
+        *,
+        convert: Iterable[str] = (),
     ) -> dict[str, Any]:
         """Fill in unset *keys* from this entry and reject conflicting values.
 
         A user value is kept when it matches the table value. Units that
         ``cf_units`` treats as equal but that are spelled differently, such as
         ``"W/m2"`` and ``"W m-2"``, are written in the table's spelling.
+        Units that differ but can be converted, such as ``"degC"`` for
+        ``"K"``, are replaced by the table units: the user units are kept in
+        ``original_units``, and the arrays named in *convert* (for example
+        ``values`` and ``bounds``) are converted.
         """
 
         keys = tuple(keys)
         self.validate_metadata(data, keys, entity_type)
+        source = (
+            self.units_to_convert(data.get("units"), entity_type)
+            if "units" in keys
+            else None
+        )
+        if source is not None:
+            for name in convert:
+                if data.get(name) is not None:
+                    data[name] = convert_values(
+                        data[name],
+                        source,
+                        str(self.units),
+                        missing_value=data.get("missing_value"),
+                    )
+            data["original_units"] = source
         for key in keys:
             expected = getattr(self, key, None)
             if expected is None:
@@ -105,6 +156,21 @@ class NamedTableEntry(TableModel):
             ):
                 data[key] = expected
         return data
+
+
+def unconverted_units_reason(units: str, table_units: str) -> str:
+    """Say why *units* are not accepted where values must be in *table_units*.
+
+    Used once CMOR should already have converted the values. Units that can
+    be converted mean that the conversion step was skipped, so the message
+    says so instead of claiming that they cannot be converted.
+    """
+
+    if units_are_convertible(units, table_units) and not (
+        is_reference_time(units) or is_reference_time(table_units)
+    ):
+        return "and the values were not converted to it"
+    return "and cannot be converted to it"
 
 
 def metadata_value_matches(key: str, value: Any, expected: Any) -> bool:
@@ -217,6 +283,8 @@ def units_are_convertible(user_units: str, table_units: str) -> bool:
     """
     if user_units == table_units:
         return True
+    if _compass_directions_differ(user_units, table_units):
+        return False
     try:
         a = cf_units.Unit(user_units)
         b = cf_units.Unit(table_units)
@@ -237,8 +305,7 @@ def units_are_equal(user_units: str, table_units: str) -> bool:
     """
     if user_units == table_units:
         return True
-    if _compass_direction(user_units) != _compass_direction(table_units):
-        # cf_units treats degrees_north, degrees_east and so on as one unit.
+    if _compass_directions_differ(user_units, table_units):
         return False
     try:
         return bool(cf_units.Unit(user_units) == cf_units.Unit(table_units))
@@ -246,7 +313,7 @@ def units_are_equal(user_units: str, table_units: str) -> bool:
         return False
 
 
-_COMPASS_RE = re.compile(r"degrees?_?(north|east|south|west|[NESW])$", re.IGNORECASE)
+_COMPASS_RE = re.compile(r"degrees?_?(north|east|south|west|[NESW])")
 
 
 def _compass_direction(units: str) -> str | None:
@@ -254,4 +321,15 @@ def _compass_direction(units: str) -> str | None:
     match = _COMPASS_RE.fullmatch(units.strip())
     if match is None:
         return None
-    return match.group(1).upper()[0]
+    return match.group(1)[0].upper()
+
+
+def _compass_directions_differ(user_units: str, table_units: str) -> bool:
+    """Return whether both units name a compass direction, and not the same one.
+
+    ``cf_units`` treats ``degrees_north``, ``degrees_east`` and the other
+    directions as one unit, so a longitude unit would match a latitude axis.
+    """
+    user = _compass_direction(user_units)
+    table = _compass_direction(table_units)
+    return user is not None and table is not None and user != table

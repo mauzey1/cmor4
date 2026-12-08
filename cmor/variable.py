@@ -17,6 +17,7 @@ from ._metadata import (
     StrSeq,
 )
 from ._metadata import numeric_or_none as _numeric_or_none
+from ._units import valid_value_mask
 from .exceptions import VariableValidationError
 
 if TYPE_CHECKING:
@@ -55,7 +56,15 @@ class Variable(MetadataModel):
     dimensions:
         Dimension names, in the order of the data array.
     units:
-        Units of the data.
+        Units written to the file. With project tables, give the units of
+        your data: if they differ from the table's but can be converted, such
+        as ``"degC"`` for ``"K"``, CMOR converts the data and sets ``units``
+        to the table value.
+    original_units:
+        Units of the data passed to :func:`cmorize` or
+        :meth:`DatasetWriter.write`, when CMOR converts it to ``units``.
+        Usually set by :meth:`ProjectTables.variable`. Written as the
+        ``original_units`` attribute.
     standard_name:
         CF standard name, such as ``"air_temperature"``.
     long_name:
@@ -120,6 +129,7 @@ class Variable(MetadataModel):
     table_id: str | None = None
     dimensions: StrSeq = None
     units: str | None = None
+    original_units: str | None = None
     standard_name: str | None = None
     long_name: str | None = None
     cell_methods: str | None = None
@@ -171,6 +181,7 @@ class Variable(MetadataModel):
         attrs = self.netcdf_attrs(self.attrs)
         for key, val in (
             ("units", self.units),
+            ("original_units", self.original_units),
             ("standard_name", self.standard_name),
             ("long_name", self.long_name),
             ("cell_methods", self.cell_methods),
@@ -213,19 +224,11 @@ def validate_variable_values(
     except (TypeError, ValueError):
         return
 
-    valid_mask = ~np.ma.getmaskarray(values)
-    missing_value = getattr(variable, "missing_value", None)
-    if missing_value is not None:
-        try:
-            valid_mask &= ~np.isclose(
-                values.filled(np.nan),
-                float(missing_value),
-                rtol=float(variable.extra.get("tolerance", 1.0e-6)),
-                atol=0.0,
-                equal_nan=False,
-            )
-        except (TypeError, ValueError):
-            pass
+    valid_mask = valid_value_mask(
+        values,
+        getattr(variable, "missing_value", None),
+        variable.extra.get("tolerance", 1.0e-6),
+    )
 
     numeric = values.filled(np.nan)
     nan_mask = np.isnan(numeric) & valid_mask
