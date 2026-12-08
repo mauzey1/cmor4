@@ -261,7 +261,9 @@ class ProjectTables:
         """Build variable metadata from the variable tables.
 
         Table values (units, dimensions, ``standard_name``, and so on) fill in
-        anything you do not supply.
+        anything you do not supply. A value you supply must match the table.
+        Units that are equal but spelled differently, such as ``"W/m2"`` for
+        ``"W m-2"``, match, and are written as the table spells them.
 
         Parameters
         ----------
@@ -282,7 +284,8 @@ class ProjectTables:
         ------
         TableValidationError
             If the name is not in the tables, is in more than one table and
-            ``table_id`` is not given, or a value conflicts with the table.
+            ``table_id`` is not given, or a value such as ``units``,
+            ``standard_name`` or ``positive`` differs from the table value.
 
         See Also
         --------

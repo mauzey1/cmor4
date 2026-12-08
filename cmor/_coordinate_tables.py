@@ -447,19 +447,13 @@ class CoordinateTable:
         entry_name = axis_entry.name
         entry = axis_entry
         data.setdefault("table_entry", entry_name)
-        entry.validate_metadata(
+        entry.merge_metadata(
             data,
             ("units", "standard_name", "long_name", "axis", "positive", "formula"),
             "axis",
         )
         for key in (
             "out_name",
-            "units",
-            "standard_name",
-            "long_name",
-            "axis",
-            "positive",
-            "formula",
             "climatology",
             "generic_level_name",
             "z_factors",
@@ -705,15 +699,13 @@ class FormulaTable:
         entry_name = zf_entry.name
         entry = zf_entry
         data.setdefault("table_entry", entry_name)
-        entry.validate_metadata(
+        entry.merge_metadata(
             data,
             ("units", "standard_name", "long_name"),
             "formula term",
         )
-        for key in ("out_name", "units", "standard_name", "long_name"):
-            val = getattr(entry, key)
-            if val is not None:
-                data.setdefault(key, val)
+        if entry.out_name is not None:
+            data.setdefault("out_name", entry.out_name)
         for key in ("valid_min", "valid_max", "ok_min_mean_abs", "ok_max_mean_abs"):
             val = getattr(entry, key)
             if val is not None:

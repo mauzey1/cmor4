@@ -7,7 +7,7 @@ and :mod:`cmor._variable_tables`; only their shared behavior belongs here.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, ClassVar
 
 import cf_units
@@ -64,7 +64,7 @@ class NamedTableEntry(TableModel):
 
     def validate_metadata(
         self,
-        data: dict[str, Any],
+        data: Mapping[str, Any],
         keys: Iterable[str],
         entity_type: str = "entry",
     ) -> None:
@@ -73,19 +73,60 @@ class NamedTableEntry(TableModel):
         for key in keys:
             expected = getattr(self, key, None)
             user_value = data.get(key)
-            expected_text = str(expected)
-            if expected_text.endswith(" since ?"):
-                matches = " since " in str(user_value)
-            elif "?" in expected_text:
-                pattern = re.escape(expected_text).replace(r"\?", ".+")
-                matches = re.fullmatch(pattern, str(user_value)) is not None
-            else:
-                matches = str(user_value) == expected_text
-            if expected is not None and user_value not in (None, "") and not matches:
+            if expected is None or user_value in (None, ""):
+                continue
+            if not metadata_value_matches(key, user_value, expected):
                 raise TableValidationError(
                     f"{entity_type} {self.name!r} {key}={user_value!r} "
                     f"does not match table value {expected!r}."
                 )
+
+    def merge_metadata(
+        self,
+        data: dict[str, Any],
+        keys: Iterable[str],
+        entity_type: str = "entry",
+    ) -> dict[str, Any]:
+        """Fill in unset *keys* from this entry and reject conflicting values.
+
+        A user value is kept when it matches the table value. Units that
+        ``cf_units`` treats as equal but that are spelled differently, such as
+        ``"W/m2"`` and ``"W m-2"``, are written in the table's spelling.
+        """
+
+        keys = tuple(keys)
+        self.validate_metadata(data, keys, entity_type)
+        for key in keys:
+            expected = getattr(self, key, None)
+            if expected is None:
+                continue
+            if data.get(key) in (None, "") or (
+                key == "units" and "?" not in str(expected)
+            ):
+                data[key] = expected
+        return data
+
+
+def metadata_value_matches(key: str, value: Any, expected: Any) -> bool:
+    """Return whether a user *value* for *key* agrees with the table value.
+
+    A ``?`` in the table value matches any text, and ``"<unit> since ?"``
+    matches any reference-time units. ``positive`` is compared without
+    regard to case, and ``units`` that ``cf_units`` treats as equal match.
+    """
+
+    value_text = str(value)
+    expected_text = str(expected)
+    if expected_text.endswith(" since ?"):
+        return " since " in value_text
+    if "?" in expected_text:
+        pattern = re.escape(expected_text).replace(r"\?", ".+")
+        return re.fullmatch(pattern, value_text) is not None
+    if key == "positive":
+        return value_text.lower() == expected_text.lower()
+    if key == "units":
+        return value_text == expected_text or units_are_equal(value_text, expected_text)
+    return value_text == expected_text
 
 
 class DimensionedTableEntry(NamedTableEntry):
@@ -183,3 +224,34 @@ def units_are_convertible(user_units: str, table_units: str) -> bool:
     except Exception:
         # Unit strings not parseable by cf_units: require exact equality.
         return False
+
+
+def units_are_equal(user_units: str, table_units: str) -> bool:
+    """Return True if ``cf_units`` treats the two unit strings as equal.
+
+    Equal units differ only in spelling, such as ``"W/m2"`` and ``"W m-2"``
+    or ``"kelvin"`` and ``"K"``. Values in one need no conversion to the
+    other. Latitude and longitude units must also name the same direction,
+    so ``"degrees_east"`` does not equal ``"degrees_north"``. Strings that
+    ``cf_units`` cannot parse are equal only if they are the same string.
+    """
+    if user_units == table_units:
+        return True
+    if _compass_direction(user_units) != _compass_direction(table_units):
+        # cf_units treats degrees_north, degrees_east and so on as one unit.
+        return False
+    try:
+        return bool(cf_units.Unit(user_units) == cf_units.Unit(table_units))
+    except Exception:
+        return False
+
+
+_COMPASS_RE = re.compile(r"degrees?_?(north|east|south|west|[NESW])$", re.IGNORECASE)
+
+
+def _compass_direction(units: str) -> str | None:
+    """Return the compass direction of a latitude or longitude unit, if any."""
+    match = _COMPASS_RE.fullmatch(units.strip())
+    if match is None:
+        return None
+    return match.group(1).upper()[0]
