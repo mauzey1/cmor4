@@ -608,7 +608,17 @@ def test_dataset_info_validation_can_defer_required_globals():
                 ]
             },
             {"variant_label": "r1i1p1"},
-            "required pattern",
+            "variant_label='r1i1p1' is not allowed",
+        ),
+        (
+            {"initialization_index": ["i1a"], "variant_label": ["r1i1p1f1"]},
+            {
+                "realization_index": "r1",
+                "initialization_index": "i1a",
+                "physics_index": "p1",
+                "forcing_index": "f1",
+            },
+            "assembled from RIPF indices does not match the required pattern",
         ),
         ({}, {"grid_label": "gr-0"}, "required format"),
         (

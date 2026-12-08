@@ -252,8 +252,6 @@ once defaults have been applied. CMOR can fill in some of them itself:
        so a required ``comment: ["a, b"]`` is not used as a default.
 
 If a required attribute is still missing at validation, validation fails.
-(One exception for legacy POSIX patterns is described in
-:ref:`cv-legacy-posix-regex`.)
 
 
 .. _cv-special-sections:
@@ -570,7 +568,8 @@ with an optional suffix of the letters ``a``-``e`` (``i202001a``, giving
 ``r1i202001ap1f1``); without such a pattern, a suffix is an error.
 
 The CMIP7 CV constrains the label and each index with POSIX patterns, and
-every pattern requires the letter:
+every pattern requires the letter. Each required index must be present, or
+come from the label:
 
 .. code-block:: json
 
@@ -588,9 +587,8 @@ every pattern requires the letter:
 
 CMOR checks the label only when the CV gives ``variant_label`` a list of
 allowed values or patterns. The label must then match one of the list's
-values or patterns. If the list is a single legacy POSIX pattern (as in
-CMIP6), the label must instead have the ``r<N>i<N>p<N>f<N>`` form or match
-that pattern. If the CV only requires the attribute (as obs4MIPs does), any
+values or patterns, and have the ``r<N>i<N>p<N>f<N>`` form or match one of
+the patterns. If the CV only requires the attribute (as obs4MIPs does), any
 string is accepted.
 
 ``grid_label``
@@ -672,7 +670,8 @@ Double-nested entries
    entry.
 
 Legacy POSIX regular expressions
-   CMOR checks these less strictly than other values (see
+   A required attribute defined by a one-item POSIX pattern has no default,
+   so you must supply it, unless CMOR sets it (see
    :ref:`cv-legacy-posix-regex`). In new CVs, use explicit lists or Python
    regular expressions.
 
@@ -692,14 +691,21 @@ These behaviors reflect the current implementation and may be surprising.
 .. _cv-legacy-posix-regex:
 
 Legacy POSIX regular expressions
-   CMIP6 CVs write some constraints as one-item lists of POSIX patterns,
-   such as ``"^[[:digit:]]\\{1,\\}$"``. For these entries CMOR:
+   The CMIP6 and CMIP7 CVs write some constraints as one-item lists of
+   POSIX patterns, such as ``"^r[[:digit:]]\\{1,\\}$"``. In CMIP6 these
+   are ``Conventions``, ``data_specs_version``, ``license``,
+   ``variant_label`` and the four RIPF indices. In CMIP7 they are
+   ``creation_date``, ``tracking_id``, ``realization_index``,
+   ``physics_index`` and ``forcing_index``. For these entries CMOR:
 
-   * skips the ordinary list check, and applies only the attribute's
-     special checks, if it has any. For attributes without special checks,
-     even an invalid value can pass;
-   * does not use the pattern as a default;
-   * allows the attribute to be missing even if it is required.
+   * checks the value against the pattern, like any other list (see
+     :ref:`cv-patterns`);
+   * does not use the pattern as a default, so a required attribute must
+     come from somewhere else. CMOR sets ``creation_date`` and
+     ``tracking_id``, derives the RIPF indices and ``variant_label`` from
+     each other, and fills CMIP6's ``Conventions`` and
+     ``data_specs_version`` from the variable table's header. You must
+     supply CMIP6's ``license`` text yourself, as with CMOR3.
 
 Templates copied as required defaults
    Templates (scalar values containing ``<`` or ``>``) are not used as
@@ -731,8 +737,8 @@ Unanchored ``source_type`` patterns
    word. For example, the required pattern ``A`` matches ``BAD``.
 
 Supplied values are not always checked
-   Supplying a value does not guarantee that CMOR checks it. The legacy
-   POSIX and ``license`` cases above are examples.
+   Supplying a value does not guarantee that CMOR checks it. The
+   ``license`` case above is an example.
 
 
 See also
