@@ -14,7 +14,7 @@ from pydantic import Field
 
 from ._metadata import DatasetMetadata
 from ._table_common import DimensionedTableEntry, TableHeader, NamedDocument
-from ._table_common import units_are_convertible as _units_convertible
+from ._table_common import metadata_value_matches, unconverted_units_reason
 from .exceptions import TableValidationError
 from .variable import Variable
 
@@ -405,6 +405,28 @@ class VariableTable:
                 data.setdefault(key, value)
         return entry.merge_metadata(data, _TABLE_METADATA_KEYS, "variable")
 
+    def in_table_units(self, variable: Variable, entry: VariableEntry) -> Variable:
+        """Return *variable* with the table's units, if its own can be converted.
+
+        A variable built with :meth:`build` already has them. For one built
+        by hand, units such as ``"degC"`` for a table in ``"K"`` become
+        ``original_units``, and the data is converted when it is written.
+        Units that cannot be converted are left for :meth:`validate_against`
+        to reject.
+        """
+
+        if variable.units in (None, "") or variable.original_units is not None:
+            return variable
+        try:
+            source = entry.units_to_convert(variable.units, "variable")
+        except TableValidationError:
+            return variable
+        if source is None:
+            if entry.units is None or "?" in str(entry.units):
+                return variable
+            return variable.updated(units=entry.units)
+        return variable.updated(units=entry.units, original_units=source)
+
     def validate_against(self, variable: Variable, entry: VariableEntry) -> None:  # noqa: C901 (see ruff.toml)
         """Validate *variable* metadata against a resolved/effective table entry.
 
@@ -445,14 +467,13 @@ class VariableTable:
         user_units = variable.units
         if (
             table_units is not None
-            and str(table_units) != "?"
             and user_units not in (None, "")
-            and str(user_units) != str(table_units)
-            and not _units_convertible(str(user_units), str(table_units))
+            and not metadata_value_matches("units", user_units, table_units)
         ):
+            reason = unconverted_units_reason(str(user_units), str(table_units))
             raise TableValidationError(
                 f"units={user_units!r} does not match {entry.table_id}:{entry.name} "
-                f"value {table_units!r} and the two are not dimensionally convertible."
+                f"value {table_units!r} {reason}."
             )
         contextual_attrs = set(entry.contextual_attrs)
         for key in (

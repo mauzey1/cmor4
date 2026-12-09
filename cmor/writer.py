@@ -536,7 +536,7 @@ class DatasetWriter:
             raise ValueError(f"Unknown zfactor chunk(s): {unknown!r}.")
 
         chunks: dict[str, np.ndarray] = {}
-        for zfactor in self._ctx.zfactors:
+        for zfactor in chunk_ctx.zfactors:
             out_name = str(zfactor.out_name or zfactor.name)
             dims = self._zfactor_dims(zfactor)
             if self._time_dim not in dims:
@@ -572,7 +572,7 @@ class DatasetWriter:
                     "supplied after earlier writes omitted it."
                 )
 
-            data = np.asarray(value)
+            data = np.asarray(_assembly.in_output_units(zfactor, value))
             self._validate_zfactor_chunk_shape(
                 out_name,
                 data,

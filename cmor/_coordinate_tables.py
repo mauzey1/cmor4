@@ -19,8 +19,9 @@ from ._table_common import (
     NamedTableEntry,
     TableHeader,
     NamedDocument,
+    metadata_value_matches,
+    unconverted_units_reason,
 )
-from ._table_common import units_are_convertible as _units_convertible
 from ._time import is_reference_time_units
 from .axis import Axis, in_table_time_units
 from .exceptions import TableValidationError
@@ -451,7 +452,10 @@ class CoordinateTable:
             data,
             ("units", "standard_name", "long_name", "axis", "positive", "formula"),
             "axis",
+            convert=("values", "bounds"),
         )
+        # Axes are written with their values, so the conversion is complete.
+        data.pop("original_units", None)
         for key in (
             "out_name",
             "climatology",
@@ -648,31 +652,54 @@ class FormulaTable:
         data = self._build_data(request.model_dump(exclude_none=True))
         return ZFactor.model_validate(data)
 
+    def in_table_units(self, zfactor: ZFactor) -> ZFactor:
+        """Return *zfactor* with its values in the table's units.
+
+        A term built with :meth:`build` already has them. For one built by
+        hand, convertible units such as ``"hPa"`` for ``"Pa"`` are converted
+        as :meth:`build` would. Units that cannot be converted are left for
+        :meth:`validate_metadata` to reject.
+        """
+
+        entry = self.resolve(zfactor)
+        if (
+            entry is None
+            or zfactor.units in (None, "")
+            or zfactor.original_units is not None
+        ):
+            return zfactor
+        try:
+            source = entry.units_to_convert(zfactor.units, "formula term")
+        except TableValidationError:
+            return zfactor
+        if source is None:
+            return zfactor
+        data = zfactor.model_dump(exclude_none=True)
+        entry.merge_metadata(
+            data, ("units",), "formula term", convert=("values", "bounds")
+        )
+        return ZFactor.model_validate(data)
+
     def validate_metadata(self, zfactor: ZFactor) -> None:
         formula_entry = self.resolve(zfactor)
         formula_entry_name = formula_entry.name if formula_entry else None
         if formula_entry is None:
             return
 
-        # Units must be dimensionally convertible, not just equal.
-        # Use the same cf_units-based check as Variable units validation.
+        # Values must already be in the table units; see in_table_units.
         table_units = formula_entry.units
         user_units = zfactor.units
         if (
             table_units is not None
-            and str(table_units) != "?"
             and user_units not in (None, "")
-            and str(user_units) != str(table_units)
-            and not _units_convertible(str(user_units), str(table_units))
+            and not metadata_value_matches("units", user_units, table_units)
         ):
+            reason = unconverted_units_reason(str(user_units), str(table_units))
             raise TableValidationError(
                 f"formula term {formula_entry_name!r} units={user_units!r} does "
-                f"not match table value {table_units!r} and the two are "
-                f"not dimensionally convertible."
+                f"not match table value {table_units!r} {reason}."
             )
 
-        # Validate remaining metadata (standard_name, long_name)
-        # by exact match.
         formula_entry.validate_metadata(
             zfactor.to_dict(),
             ("standard_name", "long_name"),
@@ -703,6 +730,7 @@ class FormulaTable:
             data,
             ("units", "standard_name", "long_name"),
             "formula term",
+            convert=("values", "bounds"),
         )
         if entry.out_name is not None:
             data.setdefault("out_name", entry.out_name)

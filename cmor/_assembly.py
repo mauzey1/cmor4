@@ -18,6 +18,7 @@ from cf_units import Unit
 from . import _netcdf
 from ._metadata import DatasetMetadata
 from ._time import elapsed_seconds, decode_time_value
+from ._units import conversion_history, convert_values
 from .axis import (
     Axis,
     _is_sampling_time_axis,
@@ -56,6 +57,7 @@ def validate_metadata(
 
     dataset, axes = resolve_time_metadata(dataset, variable, axes)
     dataset, variable = dataset_for_variable(dataset, variable)
+    zfactors = _dataset_zfactors(dataset, zfactors or ())
     axes = _dataset_axes(dataset, axes, variable)
     axes = validate_and_normalize_axes(dataset, variable, axes)
     axes = _merge_grid_axes(axes, grid)
@@ -136,8 +138,28 @@ def validate_data_chunk(ctx: ValidationContext, data: Any) -> np.ndarray:
             f"Data for {var_name!r} has {data_array.ndim} dimensions, "
             f"but variable dimensions resolve to {expected!r}."
         )
+    data = in_output_units(ctx.variable, data)
+    data_array = np.asarray(data)
     validate_variable_values(ctx.variable, ctx.axes, data, ctx.dims, ctx.axis_dims)
     return data_array
+
+
+def in_output_units(model: Variable | ZFactor, data: Any) -> Any:
+    """Return *data* converted from ``original_units`` to ``units``.
+
+    The table's range checks are in its units, so convert before checking.
+    Missing values are left unchanged.
+    """
+
+    if not model.original_units or not model.units:
+        return data
+    return convert_values(
+        data,
+        model.original_units,
+        model.units,
+        missing_value=getattr(model, "missing_value", None),
+        tolerance=float(model.extra.get("tolerance", 1.0e-6)),
+    )
 
 
 def validate_zfactor_values(ctx: ValidationContext) -> None:
@@ -250,6 +272,16 @@ def dataset_for_variable(
     if project is None:
         return dataset, variable
     return project._dataset_for_variable(dataset, variable)
+
+
+def _dataset_zfactors(
+    dataset: DatasetMetadata,
+    zfactors: Sequence[ZFactor],
+) -> tuple[ZFactor, ...]:
+    project = getattr(dataset, "project", None)
+    if project is None:
+        return tuple(zfactors)
+    return tuple(project.formula_table.in_table_units(zf) for zf in zfactors)
 
 
 def _dataset_axes(
@@ -769,6 +801,24 @@ def set_formula_terms(
                 ds[bounds_name].attrs.update(bnds_attrs)
 
 
+def add_conversion_history(
+    data_vars: dict[str, Any],
+    models: Sequence[tuple[str, Variable | ZFactor]],
+    timestamp: str | None,
+) -> None:
+    """Add a ``history`` note to each variable whose values CMOR converted."""
+
+    for name, model in models:
+        note = conversion_history(model, timestamp)
+        if note is None or name not in data_vars:
+            continue
+        dims, values, attrs = data_vars[name]
+        attrs = dict(attrs)
+        previous = attrs.get("history")
+        attrs["history"] = f"{previous} {note}" if previous else note
+        data_vars[name] = (dims, values, attrs)
+
+
 def build_dataset(
     ctx: ValidationContext,
     data_array: Any,
@@ -862,10 +912,16 @@ def build_dataset(
         attrs = merged_attrs
 
     data_vars[var_name] = (ctx.dims, data_array, var_attrs)
+    global_attrs = dataset.global_attributes(variable, attrs)
+    add_conversion_history(
+        data_vars,
+        [(var_name, variable), *zip(zfactor_names, ctx.zfactors)],
+        global_attrs.get("creation_date"),
+    )
     ds = xr.Dataset(
         data_vars=data_vars,
         coords=coords,
-        attrs=dataset.global_attributes(variable, attrs),
+        attrs=global_attrs,
     )
 
     if zfactor_names:

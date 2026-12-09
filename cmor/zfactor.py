@@ -29,8 +29,15 @@ class ZFactor(MetadataModel):
     dimensions:
         Dimension names, in the order of ``values``.
     units:
-        Units of the term's values, such as ``"Pa"``. A value you give must
-        match the table.
+        Units written to the file, such as ``"Pa"``. With project tables, give
+        the units of your values: if they differ from the table's but can be
+        converted, such as ``"hPa"`` for ``"Pa"``, CMOR converts the values
+        and bounds and sets ``units`` to the table value.
+    original_units:
+        Units of the values given to :meth:`DatasetWriter.write`, when CMOR
+        converts them to ``units``. Usually set by
+        :meth:`ProjectTables.zfactor`. Written as the ``original_units``
+        attribute.
     standard_name:
         CF standard name, such as ``"surface_air_pressure"``.
     long_name:
@@ -67,6 +74,7 @@ class ZFactor(MetadataModel):
     values: Any = None
     dimensions: StrSeq = None
     units: str | None = None
+    original_units: str | None = None
     standard_name: str | None = None
     long_name: str | None = None
     out_name: str | None = None
@@ -90,6 +98,7 @@ class ZFactor(MetadataModel):
         attrs = self.netcdf_attrs(self.attrs)
         for key, val in (
             ("units", self.units),
+            ("original_units", self.original_units),
             ("standard_name", self.standard_name),
             ("long_name", self.long_name),
         ):
